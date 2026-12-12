@@ -12,8 +12,8 @@
   <meta name="apple-itunes-app" content="app-id=6819387031">
   <link rel="icon" href="/assets/images/favicon.png">
   <link rel="preload" href="/home-media/poppins-extrabold.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="/home-media/home.css?v=9">
-  <script defer src="/home-media/home.js?v=6"></script>
+  <link rel="stylesheet" href="/home-media/home.css?v=10">
+  <script defer src="/home-media/home.js?v=7"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -186,7 +186,15 @@
 
     <section class="get" id="get-forkit" aria-labelledby="get-title">
       <div class="wrap get-grid">
-        <div class="launch"><img width="260" height="260" src="/assets/images/splash-crossed-forks.webp" alt="ForkIt’s crossed forks"><button class="replay requires-js" type="button"><svg class="icon"><use href="#i-undo"/></svg> Replay</button></div>
+        <div class="launch">
+          <button class="logo-play" type="button" aria-label="Replay ForkIt logo animation" disabled>
+            <video muted playsinline preload="none" width="512" height="512" aria-hidden="true" poster="/home-media/forks-crossed.webp"></video>
+          </button>
+          <div class="switcher requires-js" role="group" aria-label="Logo animation">
+            <button type="button" data-animation="2d" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>2D</button>
+            <button type="button" data-animation="3d" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg>3D</button>
+          </div>
+        </div>
         <div class="get-copy">
           <h2 id="get-title">Settle dinner tonight.</h2>
           <p>ForkIt is free on iPhone. Android is in testing, and you can join today.</p>

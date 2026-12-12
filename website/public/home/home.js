@@ -312,45 +312,48 @@
     });
   });
 
-  const logo = $(".launch img");
-  const replay = $(".replay");
-  const still = "/assets/images/splash-crossed-forks.webp";
-  let flightBlob;
-  let flightUrl;
-  let run = 0;
-  async function launch() {
-    const currentRun = ++run;
+  const logoButton = $(".logo-play");
+  const logo = $("video", logoButton);
+  const styles = $(".launch .switcher");
+  const choices = all("[data-animation]", styles);
+  let selected = choices[0];
+  let observer;
+
+  function launch(choice = selected) {
     if (prefersReducedMotion()) return;
-    try {
-      if (!flightBlob) {
-        const response = await fetch("/assets/images/splash-fork-flight.webp");
-        if (!response.ok) return;
-        flightBlob = await response.blob();
-      }
-      if (currentRun !== run) return;
-      if (flightUrl) URL.revokeObjectURL(flightUrl);
-      flightUrl = URL.createObjectURL(flightBlob);
-      logo.src = flightUrl;
-      logo.alt = "The crossed forks fly into a heart-shaped fork";
-    } catch { logo.src = still; }
+    observer?.disconnect();
+    if (choice === selected && !logo.paused) return;
+    selected = choice;
+    choices.forEach(button => button.setAttribute("aria-pressed", String(button === selected)));
+    const src = "/home-media/forks-" + selected.dataset.animation + ".mp4";
+    if (logo.getAttribute("src") !== src || logo.error) logo.src = src;
+    else logo.currentTime = 0;
+    // Autoplay may be blocked on mobile. Leave the poster and allow a tap to retry.
+    logo.play().catch(() => {});
   }
+
   function syncMotion() {
-    ++run;
-    logo.src = still;
-    logo.alt = "ForkIt’s crossed forks";
-    replay.hidden = prefersReducedMotion();
+    logoButton.disabled = styles.hidden = prefersReducedMotion();
+    if (logoButton.disabled && logo.hasAttribute("src")) {
+      logo.removeAttribute("src");
+      logo.load();
+    }
   }
-  replay.addEventListener("click", launch);
   window.matchMedia(motionQuery).addEventListener("change", syncMotion);
   syncMotion();
+  choices.forEach(button => button.addEventListener("click", () => launch(button)));
+  logoButton.addEventListener("click", () => launch());
+  logoButton.addEventListener("pointerenter", event => {
+    if (event.pointerType === "mouse") launch();
+  });
   if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
+    observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.intersectionRatio >= .5)) {
         observer.disconnect();
         launch();
       }
     }, { threshold: .5 });
-    observer.observe(logo);
+    observer.observe(logoButton);
   }
   template.remove();
   $(".dish-photo", template).removeAttribute("src");
