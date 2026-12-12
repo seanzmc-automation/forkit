@@ -1,3 +1,4 @@
+import { claimTabSeat, releaseTabSeat, tabGet, tabSet } from "./tab-storage";
 import { Platform } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Crypto from "expo-crypto";
@@ -14,10 +15,12 @@ const LEGACY_KEY = "memberId";
 const SECURE_STORE_OPTIONS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
 };
+const tabKey = (code: string) => "forkit:seat:" + code;
+const resolving = new Map<string, Promise<RoomIdentity>>();
 const identities = new Map<string, RoomIdentity>();
 let pendingWrite = Promise.resolve();
 
-function randomUuid(): string {
+export function randomUuid(): string {
   if (typeof globalThis.crypto?.randomUUID === "function") return Crypto.randomUUID();
   // A phone reaching a dev server over Wi-Fi has getRandomValues but no
   // randomUUID. Set the UUID v4 version and variant bits on 16 random bytes.
@@ -53,8 +56,11 @@ function parseStoredIdentity(raw: string | null, code: string): RoomIdentity | n
 }
 
 function persistLatestIdentity(code: string, identity: RoomIdentity): Promise<void> {
-  if (Platform.OS === "web") return Promise.resolve();
   const payload = JSON.stringify({ code, ...identity });
+  if (Platform.OS === "web") {
+    tabSet(tabKey(code), payload);
+    return Promise.resolve();
+  }
   pendingWrite = pendingWrite
     .then(() => SecureStore.setItemAsync(SECURE_IDENTITY_KEY, payload, SECURE_STORE_OPTIONS))
     // Remove legacy plain-AsyncStorage credentials once persisted in Keychain/Keystore.
@@ -68,10 +74,17 @@ function persistLatestIdentity(code: string, identity: RoomIdentity): Promise<vo
 // room-scoped prevents linking participation across rooms; native persists
 // only the most recent room's credential in device-only Keychain/Keystore so
 // an app the OS kills in the background can reclaim its slot in that room
-// while other members cannot hijack it. On the web, credentials live in memory
-// per page load so two tabs remain distinct people.
-export async function getRoomIdentity(rawCode: string): Promise<RoomIdentity> {
+// while other members cannot hijack it. Browser seats belong to one tab.
+export function getRoomIdentity(rawCode: string): Promise<RoomIdentity> {
   const code = rawCode.toUpperCase();
+  const pending = resolving.get(code);
+  if (pending) return pending;
+  const identity = resolveIdentity(code).finally(() => resolving.delete(code));
+  resolving.set(code, identity);
+  return identity;
+}
+
+async function resolveIdentity(code: string): Promise<RoomIdentity> {
   const cached = identities.get(code);
   if (cached) {
     // Refresh the persisted latest-room entry when switching back to a room
@@ -80,7 +93,13 @@ export async function getRoomIdentity(rawCode: string): Promise<RoomIdentity> {
     return cached;
   }
 
-  if (Platform.OS !== "web") {
+  if (Platform.OS === "web") {
+    const saved = parseStoredIdentity(tabGet(tabKey(code)), code);
+    if (saved && await claimTabSeat(saved.memberId)) {
+      identities.set(code, saved);
+      return saved;
+    }
+  } else {
     try {
       await pendingWrite;
       const secureIdentity = parseStoredIdentity(
@@ -112,6 +131,7 @@ export async function getRoomIdentity(rawCode: string): Promise<RoomIdentity> {
     memberId: randomUuid(),
     reconnectToken: randomReconnectToken(),
   };
+  if (Platform.OS === "web") await claimTabSeat(fresh.memberId);
   identities.set(code, fresh);
   await persistLatestIdentity(code, fresh);
   return fresh;
@@ -120,8 +140,12 @@ export async function getRoomIdentity(rawCode: string): Promise<RoomIdentity> {
 export function clearRoomIdentity(rawCode?: string) {
   if (!rawCode) return;
   const code = rawCode.toUpperCase();
+  const previous = identities.get(code);
   identities.delete(code);
-  if (Platform.OS !== "web") {
+  if (Platform.OS === "web") {
+    if (previous) releaseTabSeat(previous.memberId);
+    tabSet(tabKey(code), null);
+  } else {
     pendingWrite = pendingWrite
       .then(async () => {
         const secureStored = parseStoredIdentity(

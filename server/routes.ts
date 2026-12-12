@@ -23,6 +23,9 @@ import {
   sessions,
   type Session,
 } from "./sessions";
+import { selectedRecipes } from "../shared/recipe-selection";
+import { validGroupSize } from "../shared/voting";
+import { encodeDeck } from "../shared/menu-deck";
 import { attachWebSocket } from "./ws";
 
 export async function registerRoutes(
@@ -72,7 +75,12 @@ export async function registerRoutes(
       minutes,
       swipeFirst,
       recipeOrder,
+      recipeSelection,
+      expectedCount,
     } = req.body || {};
+    if (expectedCount != null && !validGroupSize(expectedCount)) {
+      return res.status(400).json({ error: "Invalid group size." });
+    }
     const mode: SessionMode = reqMode === "cook-in" ? "cook-in" : "dine-out";
     // Older app builds send no meal: they get dinner, as before.
     const meal: Meal = MEALS.includes(reqMeal) ? reqMeal : "dinner";
@@ -93,7 +101,13 @@ export async function registerRoutes(
     let sample: SampleReason | undefined;
     let search: Session["search"];
 
-    if (mode === "cook-in") {
+    if (recipeSelection !== undefined) {
+      const selected = selectedRecipes(recipeSelection, req.body.sharePersonalRecipes === true);
+      if (!selected || recipeOrder !== undefined || mode !== "cook-in" || swipeFirst !== true) {
+        return res.status(400).json({ error: "This shortlist cannot be shared." });
+      }
+      dishes = selected;
+    } else if (mode === "cook-in") {
       dishes = shuffleRecipes();
       if (swipeFirst === true && recipeOrder !== undefined) {
         // Keep this device's existing deck. Only the ordering comes from the
@@ -140,7 +154,7 @@ export async function registerRoutes(
       }
     } else {
       dishes = shuffleDishes(meal);
-      sample = "no-location";
+      sample = req.body?.examples === true ? "examples" : "no-location";
     }
     if (mode === "dine-out") dishes = dealDeck(dishes, deck);
 
@@ -149,6 +163,8 @@ export async function registerRoutes(
     const session: Session = {
       code,
       hostId: "",
+      expectedCount: expectedCount ?? undefined,
+      ...(recipeSelection !== undefined ? { shortlist: true } : {}),
       members: new Map(),
       dishes,
       status: swipeFirst === true ? "swiping" : "lobby",
@@ -173,7 +189,7 @@ export async function registerRoutes(
     sessions.set(code, session);
     res.json(
       swipeFirst === true
-        ? { code, session: getSessionState(session), dishes }
+        ? { code, session: getSessionState(session), dishes: encodeDeck(dishes, req.body?.supportsMenuDeck === true) }
         : { code, mode, dishCount: dishes.length }
     );
   });
@@ -221,7 +237,7 @@ export async function registerRoutes(
     }
 
     const expected =
-      session.members.get(userId)?.reconnectToken ?? session.memberTokens.get(userId);
+      session.members.get(userId)?.reconnectToken ?? session.memberTokens.get(userId)?.token;
     if (!expected || !reconnectTokensMatch(expected, reconnectToken)) {
       failedLookupLimiter.record(clientIp);
       return res.status(403).json({ error: "Unable to verify member" });

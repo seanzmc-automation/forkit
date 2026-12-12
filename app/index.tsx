@@ -1,15 +1,21 @@
-import React, { useEffect } from "react";
+import { matchRoute } from "@/lib/match-route";
+import React, { useEffect, useState } from "react";
+import { Platform } from "react-native";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { SwipeScreen } from "@/components/SwipeScreen";
 import { takeLaunchMatch } from "@/lib/push";
 
 export default function Home() {
-  const { join } = useLocalSearchParams<{ join?: string }>();
+  const { join, room } = useLocalSearchParams<{ join?: string; room?: string }>();
+  // On the host's first invite the live screen stays mounted. A refresh
+  // recovers the shared room via the same route a guest uses.
+  const [rejoin] = useState(() => Platform.OS === "web" && room && /^[A-Z0-9]{4,8}$/i.test(room) ? room : undefined);
+  const code = join || rejoin;
   useEffect(() => {
-    if (join) return;
+    if (code) return;
     takeLaunchMatch().then(match => {
-      if (match) router.replace({ pathname: "/match", params: { dish: JSON.stringify(match.dish), code: match.code, meal: match.meal, sample: match.sample } });
+      if (match) router.replace(matchRoute(match));
     });
-  }, [join]);
-  return join ? <Redirect href={{ pathname: "/swipe/[code]", params: { code: join.toUpperCase() } }} /> : <SwipeScreen />;
+  }, [code]);
+  return code ? <Redirect href={{ pathname: "/swipe/[code]", params: { code: code.toUpperCase() } }} /> : <SwipeScreen />;
 }

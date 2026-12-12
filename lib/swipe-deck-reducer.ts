@@ -1,7 +1,10 @@
+import { cardKey, groupCards } from "../shared/voting";
 import type { DineSettings } from "./dine-out";
 import type { Dish, SessionMode } from "./food-data";
 import type { OwnVotes, ReviewedSwipe, SwipeVote } from "./swipe-review";
 import type { SessionState, WsMessage } from "./websocket";
+
+export { cardKey, groupCards };
 
 export type DeckState = {
   mode: SessionMode;
@@ -10,6 +13,8 @@ export type DeckState = {
   dishIndex: number;
   code?: string;
   shared: boolean;
+  shortlist?: boolean;
+  plannedCount?: number;
   round: number;
   session?: SessionState;
   settings?: DineSettings;
@@ -48,6 +53,7 @@ export type SwipeRoomAction =
   | { type: "vote"; direction: SwipeVote; dish: Dish; expectedCode?: string; expectedRound?: number }
   | { type: "undo" }
   | { type: "switch_deck"; deck: DeckState }
+  | { type: "plan_group"; count: number | null }
   | { type: "share_room"; room?: { code: string; dishes: Dish[]; session: SessionState } }
   | { type: "mark_shared" }
   | { type: "set_dish_index"; dishIndex: number }
@@ -65,21 +71,6 @@ export function createSwipeRoomState(deck: DeckState): SwipeRoomState {
 
 export function isByDish(deck: Pick<DeckState, "session" | "settings">): boolean {
   return (deck.session?.deck ?? deck.settings?.deck) === "dishes";
-}
-
-export function cardKey(dish: Dish, byDish: boolean): string {
-  return byDish || dish.mode === "cook-in" ? dish.id : (dish.placeId ?? dish.restaurant);
-}
-
-export function groupCards(dishes: Dish[], byDish: boolean): Dish[][] {
-  const groups = new Map<string, Dish[]>();
-  for (const dish of dishes) {
-    const key = cardKey(dish, byDish);
-    const group = groups.get(key);
-    if (group) group.push(dish);
-    else groups.set(key, [dish]);
-  }
-  return [...groups.values()];
 }
 
 export function remainingCards(
@@ -159,14 +150,8 @@ export function takePendingVoteSave(
   };
 }
 
-export function matchVoteSave(deck: DeckState, userId: string): PendingVoteSave | null {
-  if (!deck.dishes.length || !deck.code || !userId) return null;
-  return {
-    code: deck.code,
-    userId,
-    round: deck.round,
-    history: deck.history,
-  };
+export function matchReview(deck: DeckState, userId: string) {
+  if (userId && deck.code && deck.dishes.length) return deck.history;
 }
 
 function noOp(state: SwipeRoomState): SwipeRoomTransition {
@@ -197,6 +182,7 @@ function reduceWsMessage(
     const nextDeck: DeckState = {
       ...previous,
       mode: session.mode,
+      ...(session.shortlist ? { shortlist: true } : {}),
       session,
       history,
       round,
@@ -273,6 +259,17 @@ function reduceWsMessage(
   }
 
   if (msg.type === "error") {
+    if (msg.message === "Session not found" && previous.dishes.some(dish => dish.notes)) {
+      // Do not turn a guest's temporary room copy into their own shareable deck.
+      return {
+        state: {
+          ...createSwipeRoomState({ ...previous, history: [], dishes: [], session: undefined, dishIndex: 0 }),
+          lost: true, notice: "This room has ended. The shared recipes have been cleared.",
+        },
+        changed: true,
+        effects: { clearSharePending: true, clearOutgoing: true },
+      };
+    }
     if (msg.message === "Session not found" && previous.dishes.length) {
       const nextDeck: DeckState = {
         ...previous,
@@ -366,11 +363,22 @@ export function reduceSwipeRoom(
         effects: { clearOutgoing: true, clearSharePending: true },
       };
 
+    case "plan_group":
+      if (state.deck.code || state.deck.mode !== "cook-in") return noOp(state);
+      return {
+        state: { ...state, deck: { ...state.deck, plannedCount: action.count ?? undefined } },
+        changed: true,
+        effects: {},
+      };
+
     case "share_room": {
       const nextDeck: DeckState = action.room
         ? {
             ...state.deck,
             code: action.room.code,
+            plannedCount: undefined,
+            // A reshuffled local shortlist may be several rounds ahead of the new room.
+            round: action.room.session.round ?? 1,
             dishes: action.room.dishes,
             session: action.room.session,
             shared: true,

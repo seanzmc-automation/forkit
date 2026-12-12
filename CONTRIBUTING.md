@@ -35,8 +35,10 @@ rights to use the change, and the owner may instead re-implement the idea.
 ## Expo config guard
 
 CI fails if `app.json` drifts from release requirements: bundle ID must be
-`com.seandm.forkit`, `ITSAppUsesNonExemptEncryption` must be `false`, and the
-iOS build must not target tablets. Change the guard in `ci.yml` if you change these on purpose.
+`com.seandm.forkit` and `ITSAppUsesNonExemptEncryption` must be `false`. Keep
+phones in portrait. With `ios.supportsTablet` enabled and `ios.requireFullScreen`
+off, Expo generates all four iPad orientations in `UISupportedInterfaceOrientations~ipad`.
+CI checks the generated settings with `npx expo config --type introspect`.
 
 ## Repo settings (maintainer, one time)
 

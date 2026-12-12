@@ -145,25 +145,39 @@ function configureExpoAndLanding(
     serveLandingPage({ res, landingPageTemplate, appName, publicOrigin });
   });
 
-  // Invite links: https://<host>/join/<code>. With the app installed, iOS
-  // opens it straight into the session (universal link, via the
-  // apple-app-site-association file below and the app's associatedDomains);
-  // otherwise this page shows the code and an "Open in ForkIt" button.
-  const joinTemplate = fs.readFileSync(
-    path.resolve(process.cwd(), "server", "templates", "join.html"),
-    "utf-8",
-  );
-  app.get("/join/:code", (req: Request, res: Response) => {
-    const code = String(req.params.code).toUpperCase();
-    if (!/^[A-Z0-9]{4,8}$/.test(code)) {
-      return res.redirect("/");
-    }
+  // Only offer browser participation with a complete, same-origin guest
+  // export. The public website, native manifests and API keep their routes.
+  const guestRoot = path.resolve(process.cwd(), "dist", "guest");
+  const guestEntry = path.join(guestRoot, "index.html");
+  const browserReady = fs.existsSync(guestEntry);
+  if (browserReady) {
+    const sendGuest = (_req: Request, res: Response) => {
+      res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex" });
+      res.sendFile(guestEntry);
+    };
+    app.use("/_expo", express.static(path.join(guestRoot, "_expo"), { immutable: true, maxAge: "1y" }));
+    app.use("/assets", express.static(path.join(guestRoot, "assets"), { immutable: true, maxAge: "1y" }));
+    app.get("/favicon.ico", (_req, res) => res.sendFile(path.join(guestRoot, "favicon.ico")));
+    app.get(["/swipe/:code", "/session/:code", "/match", "/notices", "/home"], sendGuest);
+    app.get("/", (req, res, next) => {
+      if (typeof req.query.room === "string" && /^[A-Z0-9]{4,8}$/i.test(req.query.room)) sendGuest(req, res);
+      else next();
+    });
+  }
+
+  // Universal links continue to open the installed app. Opening the web
+  // invitation only checks a public summary and never takes a seat.
+  const joinTemplate = fs.readFileSync(path.resolve(process.cwd(), "server", "templates", "join.html"), "utf-8");
+  app.get(["/join", "/join/:code"], (req, res) => {
+    const code = String(req.params.code ?? "").toUpperCase();
+    const valid = /^[A-Z0-9]{4,8}$/.test(code);
     const html = joinTemplate
-      .replace(/APP_NAME_PLACEHOLDER/g, appName)
-      .replace(/CODE_PLACEHOLDER/g, code)
-      .replace(/APP_LINK_PLACEHOLDER/g, `forkit://join/${code}`);
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.status(200).send(html);
+      .replace(/APP_NAME_PLACEHOLDER/g, () => escapeHtml(appName))
+      .replace(/CODE_PLACEHOLDER/g, valid ? code : "")
+      .replace("BROWSER_LINK_PLACEHOLDER", browserReady && valid
+        ? `<a class="button primary" id="browser" href="/swipe/${code}">Swipe in browser</a>` : "");
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    res.status(valid ? 200 : 400).type("html").send(html);
   });
 
   // Team ID N526K73K96 + bundle ID: the app allowed to open /join links.

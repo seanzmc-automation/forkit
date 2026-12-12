@@ -17,13 +17,143 @@ import {
   PENDING_LEAVE_TTL_MS,
 } from "../lib/pending-leaves-logic";
 import { sampleRoomNoticeText } from "../lib/sample-notice";
-import type { SampleReason } from "../lib/food-data";
+import type { Dish, SampleReason } from "../lib/food-data";
+import { dishImagePlan, dishPhoto } from "../lib/dish-images";
+import { artPath, ILLUSTRATIONS, menuArtwork, withMenuArtwork } from "../shared/menu-art";
 import { safeGoogleMapsUrl, safeHttpsUrl, safeTelUrl, safeWebUrl } from "../shared/safe-url";
 
 const nodeRequire = createRequire(import.meta.url);
+
+describe("Dine Out artwork (#140)", () => {
+  const bk: Dish = {
+    id: "brandon_0", placeId: "brandon", restaurant: "Burger King", name: "Whopper",
+    address: "918 E Bloomingdale Ave, Brandon, FL 33511, USA", menuSource: "curated",
+    price: "$", cuisine: "Fast food", description: "", image: "",
+  };
+
+  it("keeps a distinct, packaged illustration for every exact menu entry", () => {
+    const paths = new Set<string>();
+    for (const { chain, dish, key } of ILLUSTRATIONS) {
+      const card = withMenuArtwork({ ...bk, restaurant: chain, name: dish });
+      assert.equal(card.image, artPath(key));
+      assert.match(card.description, /AI illustration/);
+      assert.equal(dishPhoto(card), undefined, "bundled artwork must never be prefetched");
+      assert.equal(dishImagePlan(card).illustration?.key, key);
+      assert.ok(fs.existsSync(path.resolve("." + card.image)));
+      paths.add(card.image);
+    }
+    assert.equal(paths.size, ILLUSTRATIONS.length);
+    assert.notEqual(menuArtwork(bk).illustration, menuArtwork({
+      ...bk, restaurant: "McDonald’s", name: "Big Mac®",
+    }).illustration);
+  });
+
+  it("uses table art for another chain, variant, market or suggestion", () => {
+    const tables = new Set<string>();
+    for (const [i, change] of [
+      { restaurant: "Burger Kitchen" }, { name: "Whopper Jr." },
+      { address: "London, UK" }, { suggested: true },
+    ].entries()) {
+      const dish = { ...bk, ...change, id: "place_" + i };
+      const { table, illustration } = menuArtwork(dish);
+      assert.equal(illustration, undefined);
+      assert.equal(withMenuArtwork(dish).image, artPath(table));
+      assert.ok(fs.existsSync(path.resolve("." + artPath(table))));
+      tables.add(table);
+    }
+    assert.equal(tables.size, 4);
+  });
+
+  it("blocks legacy Places media, including uncredited URLs and empty author lists", () => {
+    const image = "https://lh3.googleusercontent.com/bitten";
+    for (const metadata of [{}, { photoAuthors: [] }, { placePhotoCredit: { authors: [] } }]) {
+      const card = { ...bk, ...metadata, image };
+      assert.equal(dishPhoto(card), undefined);
+      assert.equal(dishImagePlan(card).illustration?.key, "bk-whopper");
+    }
+  });
+
+  it("falls back on failure without substituting stock food or crediting an absent photo", () => {
+    const exact = { ...bk, image: "/assets/dishes/approved/test-v1.webp" };
+    assert.equal(dishPhoto(exact), exact.image);
+    const failed = dishImagePlan(exact, exact.image);
+    assert.equal(failed.photo, undefined);
+    assert.equal(failed.illustration?.key, "bk-whopper");
+    assert.match(failed.description, /AI illustration/);
+    const example = {
+      ...bk, menuSource: undefined, suggested: true, image: "/assets/dishes/pad-thai.jpg?v=1",
+      photoCredit: { author: "Example", license: "CC BY", pageUrl: "https://example.org" },
+    };
+    assert.equal(dishPhoto(example), example.image);
+    assert.equal(dishPhoto({ ...example, suggested: false }), undefined);
+    assert.equal(dishImagePlan(example, example.image).photo, undefined);
+    assert.equal(dishImagePlan(example, example.image).illustration, undefined);
+  });
+});
 const { renderToStaticMarkup } = nodeRequire("react-dom/server") as {
   renderToStaticMarkup: (element: React.ReactElement) => string;
 };
+
+describe("tab-scoped room recovery", () => {
+  it("restores the seat and votes together on reload, isolates rooms and clears a leave", async () => {
+    const bundle = esbuild.buildSync({
+      stdin: {
+        contents: 'export * from "./lib/member-id"; export * from "./lib/swipe-review";',
+        resolveDir: process.cwd(),
+      },
+      bundle: true, platform: "node", format: "cjs", write: false, packages: "external",
+    });
+    const data = new Map<string, string>();
+    const sessionStorage = {
+      getItem: (key: string) => data.get(key) ?? null,
+      setItem: (key: string, value: string) => data.set(key, value),
+      removeItem: (key: string) => data.delete(key),
+    };
+    function load(navigation = "reload", storage = sessionStorage, navigator = {}) {
+      const mod = { exports: {} };
+      const run = new Function("module", "require", "window", "navigator", "performance", bundle.outputFiles[0].text);
+      run(mod, (name: string) => {
+        if (name === "react-native") return { Platform: { OS: "web" } };
+        if (name === "expo-crypto") return {
+          randomUUID: crypto.randomUUID.bind(crypto),
+          getRandomValues: crypto.getRandomValues.bind(crypto),
+        };
+        if (name === "expo-secure-store" || name === "@react-native-async-storage/async-storage") return {};
+        throw Error("Unexpected dependency " + name);
+      }, { sessionStorage: storage }, navigator, { getEntriesByType: () => [{ type: navigation }] });
+      return mod.exports as typeof import("../lib/member-id") & typeof import("../lib/swipe-review");
+    }
+    const first = load();
+    const seat = await first.getRoomIdentity("ABC123");
+    first.rememberSwipes("ABC123", seat.memberId, 2, [
+      { dish: { id: "r1", name: "Private meal" } as Dish, vote: "like" },
+    ]);
+    assert.ok(![...data.values()].join("").includes("Private meal"));
+    for (const navigator of [{}, { locks: { request: async () => { throw Error("Unavailable"); } } }]) {
+      const copy = new Map(data);
+      const duplicate = load("navigate", {
+        getItem: key => copy.get(key) ?? null,
+        setItem: (key, value) => copy.set(key, value),
+        removeItem: key => copy.delete(key),
+      }, navigator);
+      const newSeat = await duplicate.getRoomIdentity("ABC123");
+      assert.notEqual(newSeat.memberId, seat.memberId);
+      assert.equal(await duplicate.ownVotesFor("ABC123", newSeat.memberId), undefined);
+    }
+    const next = load();
+    assert.deepEqual(await next.getRoomIdentity("abc123"), seat);
+    assert.deepEqual(await next.ownVotesFor("ABC123", seat.memberId), { round: 2, swipes: { r1: "like" } });
+    const other = await next.getRoomIdentity("DEF456");
+    assert.notEqual(other.memberId, seat.memberId);
+    assert.equal(await next.ownVotesFor("ABC123", other.memberId), undefined);
+    next.clearRoomIdentity("ABC123");
+    next.forgetSwipes("ABC123");
+    const again = load();
+    assert.notEqual((await again.getRoomIdentity("ABC123")).memberId, seat.memberId);
+    assert.equal(await again.ownVotesFor("ABC123", seat.memberId), undefined);
+    assert.deepEqual(await again.getRoomIdentity("DEF456"), other);
+  });
+});
 
 describe("client-side URL and phone validation (#18)", () => {
   it("validates and normalizes tel: numbers while rejecting schemes, DTMF, and short codes", () => {
@@ -86,7 +216,7 @@ describe("client-side URL and phone validation (#18)", () => {
 describe("sample room notice copy (N3 client)", () => {
   it("renders dedicated copy for busy, lookup-failed, no-restaurants, and no-location", () => {
     const busy = sampleRoomNoticeText("busy", true);
-    assert.match(busy, /Restaurants are busy right now — try again in a minute\./);
+    assert.match(busy, /Restaurant search is busy/);
     assert.doesNotMatch(busy, /Allow location/);
 
     const failed = sampleRoomNoticeText("lookup-failed", false);
@@ -108,7 +238,11 @@ describe("sample room notice copy (N3 client)", () => {
 
     const noLocGuest = sampleRoomNoticeText("no-location", false);
     assert.match(noLocGuest, /host’s location was unavailable/);
-    assert.match(noLocGuest, /Allow location in Dine Out/);
+    assert.doesNotMatch(noLocGuest, /Allow location/);
+    assert.match(noLocGuest, /Ask the host/);
+    assert.match(sampleRoomNoticeText("closed"), /closed at this meal time/);
+    assert.match(sampleRoomNoticeText("no-menu"), /no dishes for this meal/);
+    assert.doesNotMatch(sampleRoomNoticeText("examples"), /unavailable|failed|couldn.t/);
   });
 
   it("never prompts for location permissions on omitted or unrecognized reasons", () => {
@@ -555,12 +689,12 @@ describe("offline leave queue logic (#22 client)", () => {
   });
 });
 
-describe("1.0.8 app config, dependencies, and CORS hardening (#4 #5 #9 #11 #16 #20 #24 #25)", () => {
+describe("App config, dependencies, and CORS hardening (#4 #5 #9 #11 #16 #20 #24 #25)", () => {
   it("keeps app.json release hardening and privacy manifest configured", () => {
     const appJson = JSON.parse(fs.readFileSync(path.resolve("app.json"), "utf8"));
     const { expo } = appJson;
-    assert.equal(expo.version, "1.0.8");
-    assert.equal(expo.ios.version, "1.0.8");
+    assert.equal(expo.version, "1.0.9");
+    assert.equal(expo.ios.version, expo.version);
     assert.equal(expo.android.allowBackup, false);
     assert.deepEqual(expo.android.blockedPermissions, [
       "android.permission.ACCESS_FINE_LOCATION",
@@ -592,6 +726,7 @@ describe("1.0.8 app config, dependencies, and CORS hardening (#4 #5 #9 #11 #16 #
     );
     assert.deepEqual(dataTypes, [
       "NSPrivacyCollectedDataTypePreciseLocation",
+      "NSPrivacyCollectedDataTypeOtherUserContent",
       "NSPrivacyCollectedDataTypeProductInteraction",
       "NSPrivacyCollectedDataTypeUserID",
       "NSPrivacyCollectedDataTypeDeviceID",

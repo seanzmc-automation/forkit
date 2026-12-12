@@ -103,20 +103,21 @@ export function getMatchPushRegistration(): Promise<Registration | null> {
   return tokenPromise;
 }
 
-export interface MatchNotification {
-  id: string;
-  code?: string;
-  dish: Dish;
-  meal?: Meal;
-  sample?: SampleReason;
-}
+export type MatchNotification = { id: string } & (
+  | { code?: string; dish: Dish; meal?: Meal; sample?: SampleReason }
+  | { code: string; dish?: undefined }
+);
 
 function toMatch(response: NotificationsModule.NotificationResponse | null): MatchNotification | null {
   const content = response?.notification.request.content;
   const data = content?.data as
-    | { type?: string; code?: string; dish?: Dish; meal?: Meal; sample?: SampleReason }
+    | { type?: string; code?: string; reopen?: boolean; dish?: Dish; meal?: Meal; sample?: SampleReason }
     | undefined;
-  if (data?.type !== "match" || !data.dish?.name) return null;
+  if (data?.type !== "match") return null;
+  if (data.reopen && typeof data.code === "string" && /^[A-Z0-9]{6}$/.test(data.code)) {
+    return { id: response!.notification.request.identifier, code: data.code };
+  }
+  if (!data.dish?.name) return null;
   // Historical notifications may still have the former provider's photo.
   const dish = data.dish.placeId
     ? matchPlaceReference(data.dish.placeId)

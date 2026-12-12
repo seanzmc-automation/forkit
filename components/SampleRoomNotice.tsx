@@ -1,5 +1,6 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/Reading";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Colors from "@/constants/colors";
 import type { SampleReason } from "@/lib/food-data";

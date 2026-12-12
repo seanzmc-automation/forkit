@@ -1,5 +1,6 @@
 import React from "react";
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet } from "react-native";
+import { Text } from "@/components/Reading";
 import Colors from "@/constants/colors";
 import { appVersionLabel } from "@/lib/app-version";
 

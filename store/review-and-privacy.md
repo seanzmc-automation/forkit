@@ -1,5 +1,7 @@
 # Review notes, privacy answers, age ratings
 
+**1.0.9 DRAFT.** Review against the final binary before changing shared disclosures.
+
 These answers have to match what the app does and what `/privacy` says
 (`website/templates/privacy-policy.html`). If a change touches data
 collection (a new API, a new permission, keeping anything longer), update the
@@ -12,14 +14,18 @@ Facts the answers below rest on. Verify them again before submitting.
 | Data | Where it goes | How long |
 | --- | --- | --- |
 | Room alias (server-assigned random food alias from 32 presets, unique per room, rerollable in Friends; server ignores typed names from older clients) | Server memory; shown to others in the room | Until you leave the group or the session ends (every member has left or been away 15 min, server restart, or 1 h idle) |
-| Random member ID & private reconnect token (app-generated per room, never reused across rooms) | Protected device-only storage (`expo-secure-store`: iOS Keychain `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY` / Android Keystore, legacy AsyncStorage migrated and cleared); Android `allowBackup: false` + 12+ backup/transfer exclusion; server memory while in a room (token never broadcast) | Replaced on the next room or cleared on Leave group / app deletion (offline Leave group queues `{ code, memberId, reconnectToken }` in `expo-secure-store` for up to 65 min and retries on launch/foreground/reconnect); on the server session only |
+| Random member ID & private reconnect token (app-generated per room, never reused across rooms) | Protected device-only storage (`expo-secure-store`: iOS Keychain `AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY` / Android Keystore, legacy AsyncStorage migrated and cleared); Android `allowBackup: false` + 12+ backup/transfer exclusion; server memory while in a room (token never broadcast) | On mobile, replaced on the next room or cleared on Leave group / app deletion (offline Leave group queues `{ code, memberId, reconnectToken }` in `expo-secure-store` for up to 65 min and retries on launch/foreground/reconnect); on the server session only |
+| Browser room recovery | Tab session storage on the room origin holds each room’s member ID, private token, round and private swipe IDs and choices. A code in the URL supports host and guest reloads. | Cleared on explicit leave or reported expiry. An offline leave can retain credentials for up to 65 min for retry. Tab storage normally ends with the tab. |
 | Location (lat/lng, `Accuracy.Balanced`), dine-out only, from whoever creates the room | Server, then Google Places, at creation and on each new round. Never sent to Gemini (which is off by default and would receive only restaurants' names, addresses and coordinates) | Server memory while the room is open (`session.search`, for the next round's search); never logged or written to disk |
 | Local weekday and time of day, dine-out only | Server, to check opening hours | Same as location |
+| My Recipes and collections | App or browser storage on the organizer’s device. No ForkIt account or sync. A link preview requests the HTTPS page directly from the publisher, which can see the request and IP address. No ForkIt server import, image request or AI processing. | Remove in My Recipes or clear app or site data. A preview is temporary until saved. Device backups may apply. |
+| Host-selected personal recipes | Only after explicit sharing, the server holds the selected names, IDs, servings, ingredients and steps in memory for room members. Anyone with the code can join an open vote. No recipe text in public summaries, links or alerts. | Same room expiry as swipes. The host’s own saved copy remains local. |
 | Swipes | Personal Cook In votes stay on the device until an invite. Dine Out and shared Cook In votes go to server memory. Native also keeps the last room’s votes on the device for reconnects (excluded from Android backup and device transfer). | On the server for the session. The local record is replaced by the next room or removed when the app is deleted. |
 | Push token, if allowed | Server memory, then Expo push → APNs / FCM | Session only: deleted immediately if you choose Leave group (or retried for up to 65 min via `POST /api/sessions/:code/leave` if offline when leaving); kept after a disconnect (away) until the session ends or is swept |
 | Client IP address (rate limits only: room creation, failed room lookups, Places searches, open WebSocket connections; `server/limits.ts`) | Server memory, never logged or written to disk; not used for location | While connected, and up to 11 min after the last room, search, or failed-lookup request (10-min window + 1-min sweep, `IP_RETENTION_MAX_MS`); gone on restart. No new store row assumed: re-check Play's Device or other IDs / security purpose wording when next editing Data safety |
+| Dine Out artwork and examples | The app bundles the illustrations and table settings. ForkIt’s server serves example photos and artwork for older builds. The app makes no Google Places photo or contributor image requests. | Bundled files stay on the device. The app can cache downloaded artwork and examples. |
 | Stock food photos (Cook In & sample Dine Out cards) | Device loads image URLs directly from Unsplash's CDN (`images.unsplash.com`), which receives the request and device IP | Governed by Unsplash's privacy policy; never logged by our server |
-| Search radius, card style (By place / By dish), walkthrough seen (legacy `userName` cleared on launch) | AsyncStorage on the device | Until the app is deleted |
+| Last solo mode, search radius, card style (By place / By dish), walkthrough seen (legacy `userName` cleared on launch) | AsyncStorage on the device | Until the app is deleted |
 | Update check & launch diagnostics: app version, platform, random install ID, failed update IDs & short launch-error message (`expo-updates`) | Expo's update service (EAS Update), automatically on launch | Held by Expo (raw logs with launch-error messages deleted after 3 days); never reaches our server |
 
 No accounts, no analytics or crash SDKs, no ads, no advertising ID, no
@@ -34,16 +40,20 @@ background location, no database. All traffic is HTTPS / WSS.
 **Notes**
 
 ```
-On first launch or upgrade, an optional guided tour points to the actual swipe card, Undo, mode tabs, and Friends invitation. Drag a card to see its edge turn green or red. The X closes the tour at any step. Practice does not send votes or invites. The deck opens on a Cook In recipe. Swipe right to like it, left to pass, or tap View recipe for the ingredients and method. There is no sign-in. Each member gets a random preset food alias in Friends (with a New alias reroll button) and can open How it works.
+The first swipe counts. Short tips appear on the live deck. To practice, open Friends → How it works. Drag a card to see its edge turn green or red. The X closes the tour at any step. Practice does not send votes or invites. New users start on a Cook In recipe. The device remembers the last solo mode. Returning to Dine Out still requires an explicit tap to search. Swipe right to like it, left to pass, or tap View recipe for the ingredients and method. There is no sign-in. Each member gets a random preset food alias in Friends (with a New alias reroll button) and can open How it works.
 
-To test a match, use two devices.
+To test a match, use two devices with Group size set to Automatic.
 1. On the first device, like the first Cook In recipe. Open Friends and tap Invite a friend.
 2. On the second device, open the invite, or open Friends, tap Join with a code, and enter the displayed code. You can start swiping immediately.
 3. Like the same recipe on the second device. Both devices show the match and its recipe. A match needs at least two different people and a strict majority of the room.
 
-For Dine Out, tap Dine Out and allow location to see nearby restaurants. Tap the meal and distance to change the meal, radius or card style. By place lets you tap the sides of a photo to flip through dishes from that restaurant. The middle button undoes the last swipe. The same Friends flow shares the current restaurant deck. When the group likes a place, the match offers directions and the contact options available for that restaurant.
+To test a planned group, set Group size to four before the first invitation. Have two people like the same recipe. The room waits for a third like. If a fifth person joins, the threshold is still three. People who disconnect stay counted until they leave or their seat expires. Open an invitation in a browser without the app and choose Swipe in browser. Refresh in the same tab to recover the vote.
 
-If everyone finishes with no match, a member can start another round. After voting in a shared room, you can allow notifications to hear about the match while the app is in the background. Rooms are private, ephemeral, and invite-code-only (no public discovery, chat, profiles, or free-text user input); members are identified only by server-assigned preset food aliases (rerollable via New alias; any typed name sent by older clients is ignored by the server).
+To try a custom shortlist, open My Recipes on the solo Cook In deck. On iPhone Duo with side controls, use the bookmark in the system toolbar. Tap Add a recipe and enter a name. A link preview is optional. Save your test recipe and select it. Tap Swipe on 1 recipe, then Friends and Invite a friend. Keep private cancels sharing. Repeat and confirm Share recipes and invite. Anyone with the code can join the open vote and read the selected recipes. No account or location is needed. Leave the group to stop participating. Other saved recipes stay on the organizer’s device.
+
+For Dine Out, tap Dine Out and allow location to see nearby restaurants. Tap the meal and distance to change the meal, radius or card style. By place lets you tap the sides of a card to flip through dishes from that restaurant. The middle button undoes the last swipe. The same Friends flow shares the current restaurant deck. When the group likes a place, the match offers directions and the contact options available for that restaurant.
+
+If everyone finishes with no match, a member can start another round. After voting in a shared room, you can allow notifications to hear about the match while the app is in the background. Rooms are private, ephemeral, and invite-code-only (no public discovery, chat or profiles); members are identified only by server-assigned preset food aliases (rerollable via New alias; any typed name sent by older clients is ignored by the server).
 ```
 
 ## Apple App Privacy (App Store Connect → App Privacy)
@@ -57,6 +67,7 @@ prompt is needed.
 | --- | --- | --- | --- | --- | --- |
 | Location → Precise Location | Yes | Yes | No | App Functionality | App |
 | Contact Info → Name | Yes *(transitional)* | Yes | No | App Functionality | Older clients only (`≤ 1.0.7`) |
+| User Content → Other User Content (shared recipe text) | Yes | Yes | No | App Functionality | App |
 | Usage Data → Product Interaction (swipes) | Yes | Yes | No | App Functionality | App |
 | Identifiers → User ID (room-scoped random member ID) | Yes | Yes | No | App Functionality | App |
 | Identifiers → Device ID (push token, `expo-updates` install ID) | Yes | Yes | No | App Functionality, Analytics | App (push token) + SDK (`expo-updates`) |
@@ -70,7 +81,7 @@ data the current version no longer does.
 
 Notes on the choices:
 
-- **Live `1.0.5` label baseline vs. `1.0.7`/`1.0.8` reconciliation:** The live U.S. App Store label for `1.0.5` declared linked `User ID` and `Product Interaction` (alongside `Precise Location`, `Name`, `Device ID`, and `Crash Data`). The `1.0.7` worksheet accidentally dropped `User ID` and classified swipes under `Other User Content` instead of `Usage Data → Product Interaction`. `1.0.8` reconciles both the App Store Connect worksheet and `ios.privacyManifests` (`PrivacyInfo.xcprivacy`) back to `Identifiers → User ID` (room-scoped random member ID, linked to session state) and `Product Interaction` (like/pass swipe actions, linked to the member ID while the room is open). Check the Xcode Archive Privacy Report (app manifest + CocoaPods/SDK manifests) before submitting `1.0.8`.
+- **Live `1.0.5` label baseline vs. `1.0.7`/`1.0.8` reconciliation:** The live U.S. App Store label for `1.0.5` declared linked `User ID` and `Product Interaction` (alongside `Precise Location`, `Name`, `Device ID`, and `Crash Data`). The `1.0.7` worksheet accidentally dropped `User ID` and classified swipes under `Other User Content` instead of `Usage Data → Product Interaction`. `1.0.8` reconciles both the App Store Connect worksheet and `ios.privacyManifests` (`PrivacyInfo.xcprivacy`) back to `Identifiers → User ID` (room-scoped random member ID, linked to session state) and `Product Interaction` (like/pass swipe actions, linked to the member ID while the room is open). Check the Xcode Archive Privacy Report (app manifest + CocoaPods/SDK manifests) before submitting `1.0.9`.
 - **Precise, not coarse.** `Accuracy.Balanced` returns full coordinates, and
   Apple counts lat/lng with three or more decimals as precise. To claim
   Coarse Location instead, the app would have to round coordinates before
@@ -85,6 +96,7 @@ Notes on the choices:
   typed name even though the server now ignores and discards it, so keep
   `Contact Info → Name` declared in App Store Connect until `1.0.8` is the
   minimum supported version, then remove it.
+- **Shared recipes.** The candidate includes [Other User Content](https://developer.apple.com/app-store/app-privacy-details/) in its [native manifest](https://developer.apple.com/documentation/technotes/tn3184-adding-data-collection-details-to-your-privacy-manifest). The host initiates delivery to invited members and room memory outlives one request. Confirm the corresponding [Play Data safety](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en) and Apple console answers before a build. Local-only saves do not trigger collection.
 - **Room alias, member ID, swipes and push token are "linked".** There is no account, but
   the server keys the push token, room alias, and swipes by the same room-scoped
   member ID for the session, so they are tied to a session identity while it
@@ -118,6 +130,7 @@ field.
 | --- | --- | --- | --- | --- | --- |
 | Location → Approximate location | Yes | Yes | No | Optional | App functionality |
 | Personal info → Name | Yes | No | No | Optional | App functionality |
+| App activity → Other user-generated content (shared recipe text) | Yes | No | No | Optional | App functionality |
 | App activity → Other actions (swipes) | Yes | No | No | Required | App functionality |
 | App info and performance → Crash logs (`expo-updates`) | Yes | No | No | Required | Analytics |
 | Device or other IDs (`expo-updates` install ID, push token) | Yes | No | No | Required | App functionality, Analytics |
@@ -178,14 +191,8 @@ Answer **None / No** to violence, sexual content, profanity, horror, drugs, gamb
 - Unrestricted web access: **No**. Website, directions and delivery
   (DoorDash / Uber Eats search) links open the system browser, Maps or the
   delivery app; there is no in-app browser.
-- User-generated content / messaging: **No**. Rooms are private, ephemeral, and
-  accessible only via a 6-character invite code; there is no public feed,
-  search, chat, persistent user profile, or free-text user input. Room members
-  are identified only by server-assigned preset food aliases (`shared/aliases.ts`,
-  rerollable via **New alias**; typed names from older clients are ignored),
-  and any member can exit a room immediately via **Leave group**. If Apple asks
-  about Guideline 1.2, cite the absence of free-text input, chat, profiles, and
-  public content.
+- **Personal recipe sharing changes the previous “No” answer.** Disclose user-generated text to reviewers. There is no chat or public feed. A host can share written recipes through a code. The older catalog-only answers still apply to the separate candidate without sharing.
+- **Before shipping free-text sharing**, resolve filtering, reporting, blocking, published contact and response ownership against [Apple §1.2](https://developer.apple.com/app-store/review/guidelines/#user-generated-content) and [Google’s policy](https://support.google.com/googleplay/android-developer/answer/9876937?hl=en). A Leave button and preset aliases alone do not cover this. Keep the reviewed sharing changes separate until the moderation process is agreed and verified.
 - Advertising: **No**. In-app purchases: **No**.
 
 ### Google Play (IARC questionnaire)
@@ -193,19 +200,14 @@ Answer **None / No** to violence, sexual content, profanity, horror, drugs, gamb
 - Category: **All other app types** (or Reference/News/Educational if Play
   insists; not a game).
 - Violence, fear, sexuality, gambling, language, crude humour: **No**. Verify
-  Play's **Controlled substances / alcohol** prompt when publishing `1.0.8`
+  Play's **Controlled substances / alcohol** prompt when publishing `1.0.9`
   given the culinary beer/wine/sherry/mirin references in recipes and sample
   dishes (`Infrequent/Mild` or equivalent if cooking ingredients are in scope).
-- Do users interact or exchange content? **No** for `1.0.8+` (no free-text user
-  input, chat, profiles, or media sharing; members in private invite-code rooms
-  receive random preset food aliases from 32 options and see each other's
-  swipe progress counts, with **Leave group** to exit immediately). Verify IARC
-  when publishing `1.0.8`.
+- Do users interact or exchange content? **Yes for the personal sharing candidate.** An invited group can see text written by the organizer. Re-run the questionnaire for the chosen release scope.
 - Does the app share the user's current location with other users? **No**.
 - Digital purchases: **No**.
 
-Expected result: **Everyone / PEGI 3**, possibly with a "Users Interact"
-descriptor.
+Use the rating the console returns for that scope.
 
 ## Export compliance
 

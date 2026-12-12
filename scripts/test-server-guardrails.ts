@@ -36,16 +36,20 @@ import {
   resolveWebsiteOrigin,
   websiteRedirect,
 } from "../server/origin";
-import { sanitizePhotoAuthors, sanitizePlaceAttributions } from "../server/places";
+import { sanitizePlaceAttributions } from "../server/places";
+import type { Dish } from "../lib/food-data";
+import { cardCount, dealDeck } from "../server/matching";
 import { safeGoogleMapsUrl, safeHttpsUrl, safeTelUrl, safeWebUrl } from "../shared/safe-url";
 import {
   assignMemberAlias,
+  canReopenPersonalMatch,
   generateCode,
   getPublicSessionSummary,
   isValidReconnectToken,
   leaveSession,
   reconnectTokensMatch,
   rememberMemberToken,
+  removeMember,
   rerollMemberAlias,
   type Session,
   type SessionMember,
@@ -454,7 +458,7 @@ describe("room codes, failed lookup budget, summary, and member tokens (#17, #22
       matchedDish: sampleDish,
       members: new Map([["m1", { id: "m1", name: "Crispy Taco" } as SessionMember]]),
       pushTokens: new Map(),
-      memberTokens: new Map([["m1", "a".repeat(32)]]),
+      memberTokens: new Map([["m1", { token: "a".repeat(32) }]]),
     } as unknown as Session;
 
     assert.deepEqual(getPublicSessionSummary(base), {
@@ -472,6 +476,23 @@ describe("room codes, failed lookup budget, summary, and member tokens (#17, #22
     });
   });
 
+  it("retains a personal match after away expiry without push, but not after an explicit leave", () => {
+    const session = {
+      status: "matched", members: new Map(), memberTokens: new Map(), pushTokens: new Map(),
+    } as Session;
+    const token = "a".repeat(32);
+    session.members.set("guest", { id: "guest" } as SessionMember);
+    rememberMemberToken(session, "guest", token);
+    removeMember(session, "guest");
+    assert.equal(session.members.size, 0);
+    assert.equal(canReopenPersonalMatch(session, "guest", token), true);
+    assert.equal(canReopenPersonalMatch(session, "guest", "b".repeat(32)), false);
+    assert.equal(canReopenPersonalMatch(session, "another", token), false);
+    leaveSession(session, "guest");
+    assert.equal(canReopenPersonalMatch(session, "guest", token), false);
+    assert.equal(session.memberTokens.get("guest")?.token, token);
+  });
+
   it("bounds memberTokens without evicting active or push-subscribed members, and cleans up on leaveSession", () => {
     const session = {
       code: "ROOM02",
@@ -481,7 +502,7 @@ describe("room codes, failed lookup budget, summary, and member tokens (#17, #22
       dishes: [],
       members: new Map<string, SessionMember>(),
       pushTokens: new Map(),
-      memberTokens: new Map<string, string>(),
+      memberTokens: new Map(),
       createdAt: Date.now(),
       lastActive: Date.now(),
       round: 1,
@@ -560,30 +581,6 @@ describe("third-party URL sanitization (#18)", () => {
     assert.equal(safeWebUrl("tel:+15551234567"), undefined);
     assert.equal(safeTelUrl("(555) 123-4567"), "tel:5551234567");
     assert.equal(safeTelUrl("+1 555-123-4567;123"), undefined);
-  });
-
-  it("sanitizes photo author URIs while preserving displayName", () => {
-    const authors = sanitizePhotoAuthors([
-      {
-        displayName: "Jane Photographer",
-        uri: "//maps.google.com/maps/contrib/101",
-        photoUri: "//lh3.googleusercontent.com/photo",
-      },
-      {
-        displayName: "Attacker",
-        uri: "javascript:alert(1)",
-        photoUri: "http://insecure.example/avatar.png",
-      },
-      { displayName: "   " },
-    ]);
-    assert.deepEqual(authors, [
-      {
-        displayName: "Jane Photographer",
-        uri: "https://maps.google.com/maps/contrib/101",
-        photoUri: "https://lh3.googleusercontent.com/photo",
-      },
-      { displayName: "Attacker" },
-    ]);
   });
 
   it("sanitizes place attributions while preserving provider text", () => {
@@ -724,6 +721,118 @@ describe("queued concurrency gate and async Places slot (N3)", () => {
 
     placesIpLimiter.reset();
     placesGlobalLimiter.reset();
+  });
+});
+
+describe("Dine Out artwork (#140)", () => {
+  // Places reads its keys at import. Run each fixture with providers offline.
+  function runFixture(script: string) {
+    return execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GOOGLE_PLACES_API_KEY: "test-key",
+        ENABLE_GEMINI_MENU_GROUNDING: "false",
+        ENABLE_SPOONACULAR_MENUS: "false",
+      },
+    });
+  }
+
+  it("keeps Brandon Burger King without requesting customer photos, including when no photos exist", () => {
+    // Make the four-item draw include both regression dishes.
+    const script = `
+      const { fetchNearbyRestaurants } = await import("./server/places.ts");
+      Math.random = () => 0.5;
+      const bk = {
+        id: "brandon", displayName: { text: "Burger King" },
+        formattedAddress: "918 E Bloomingdale Ave, Brandon, FL 33511, USA",
+        attributions: [{ provider: "Example provider" }],
+      };
+      const photo = { name: "places/brandon/photos/bitten", googleMapsUri: "https://maps.google.com/?cid=42" };
+      const calls = [];
+      const rooms = [];
+      for (const photos of [[photo], undefined]) {
+        globalThis.fetch = async (url, options) => {
+          calls.push({ url, mask: options.headers?.["X-Goog-FieldMask"] });
+          return Response.json({ places: [
+            { ...bk, photos },
+            { ...bk, id: "second", photos: [photo] },
+            { id: "unknown", displayName: { text: "Local Counter" }, types: ["fast_food_restaurant"] },
+            { id: "cafe", displayName: { text: "Local Cafe" }, types: ["cafe"] },
+            { id: "bakery", displayName: { text: "Town Bakery" }, types: ["bakery"] },
+            { id: "italian", displayName: { text: "Trattoria" }, types: ["italian_restaurant"] },
+            { id: "seen", displayName: { text: "Already dealt" } },
+            { id: "closed", displayName: { text: "Lunch Spot" }, regularOpeningHours: {
+              periods: [{ open: { day: 5, hour: 11 }, close: { day: 5, hour: 14 } }],
+            } },
+          ] });
+        };
+        rooms.push(await fetchNearbyRestaurants(28, -82, 3000, "dinner", { day: 5, minutes: 1080 }, new Set(["seen"])));
+      }
+      process.stdout.write(JSON.stringify({ calls, rooms }));
+    `;
+    const { calls, rooms } = JSON.parse(runFixture(script)) as {
+      calls: { url: string; mask: string }[];
+      rooms: { dishes: Dish[]; sample?: string }[];
+    };
+    assert.equal(calls.length, 2);
+    for (const call of calls) {
+      assert.equal(call.url, "https://places.googleapis.com/v1/places:searchNearby");
+      assert.doesNotMatch(call.mask, /photos/);
+    }
+    assert.deepEqual(rooms[0], rooms[1]);
+    const { dishes, sample } = rooms[0];
+    assert.equal(sample, undefined);
+    assert.deepEqual(new Set(dishes.map((d) => d.placeId)), new Set(["brandon", "italian"]));
+    assert.ok(dishes.every((d) => d.image && !d.photoAuthors && !d.placePhotoCredit));
+    const whopper = dishes.find((d) => d.name === "Whopper");
+    assert.equal(whopper?.image, "/assets/dishes/menu/bk-whopper.webp");
+    assert.deepEqual(whopper?.placeAttributions, [{ provider: "Example provider" }]);
+    assert.equal(dishes.find((d) => d.name === "Original Chicken Sandwich")?.image,
+      "/assets/dishes/menu/bk-original-chicken.webp");
+    for (const d of dishes.filter((dish) => dish.placeId === "italian")) {
+      assert.ok(d.suggested && d.photoCredit && d.image.includes(".jpg?v="));
+    }
+    for (const deck of ["places", "dishes"] as const) {
+      const dealt = dealDeck(dishes, deck);
+      assert.equal(cardCount({ dishes: dealt, deck }), deck === "places" ? 2 : dishes.length);
+      assert.ok(dealt.some((d) => d.placeId === "brandon"));
+    }
+  });
+
+  it("does not discard a usable branch when a more popular one has no dish", () => {
+    const out = runFixture(`
+      const { fetchNearbyRestaurants } = await import("./server/places.ts");
+      const grill = { id: "west", displayName: { text: "Grill" }, types: ["fast_food_restaurant"] };
+      const cafe = { ...grill, id: "east", formattedAddress: "East Road", types: ["cafe"] };
+      const closed = { ...cafe, regularOpeningHours: {
+        periods: [{ open: { day: 5, hour: 17 }, close: { day: 5, hour: 21 } }],
+      } };
+      const outcomes = [];
+      for (const places of [[], [closed], [grill], [grill, cafe, { ...cafe, id: "third" }]]) {
+        globalThis.fetch = async () => Response.json({ places });
+        const room = await fetchNearbyRestaurants(28, -82, 3000, "breakfast", { day: 5, minutes: 480 });
+        outcomes.push(room.sample ?? [...new Set(room.dishes.map(d => d.placeId + "@" + d.address))]);
+      }
+      process.stdout.write(JSON.stringify(outcomes));
+    `);
+    assert.deepEqual(JSON.parse(out), ["no-restaurants", "closed", "no-menu", ["east@East Road"]]);
+  });
+
+  it("deals no breakfast cards for an american_restaurant with no listed hours", () => {
+    // A valid breakfast place keeps this a real room instead of a sample deck.
+    const out = runFixture(`
+      const { fetchNearbyRestaurants } = await import("./server/places.ts");
+      globalThis.fetch = async () => Response.json({ places: [
+        { id: "grill", displayName: { text: "Corner Grill" }, types: ["american_restaurant"] },
+        { id: "cafe", displayName: { text: "Local Cafe" }, types: ["cafe"] },
+      ] });
+      const room = await fetchNearbyRestaurants(28, -82, 3000, "breakfast", { day: 5, minutes: 480 });
+      process.stdout.write(JSON.stringify(room));
+    `);
+    const { dishes, sample } = JSON.parse(out) as { dishes: Dish[]; sample?: string };
+    assert.equal(sample, undefined);
+    assert.deepEqual(new Set(dishes.map((d) => d.placeId)), new Set(["cafe"]));
   });
 });
 

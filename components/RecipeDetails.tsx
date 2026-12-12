@@ -1,30 +1,46 @@
 import React, { useState } from "react";
-import { Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, Share, StyleSheet, View } from "react-native";
+import { Text, useTabletLayout } from "@/components/Reading";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import Colors from "@/constants/colors";
 import type { Dish } from "@/lib/food-data";
-import { RECIPE_DETAILS, ingredientText, shoppingListText } from "@/lib/recipes";
+import { recipeFor, recipeLine, shoppingListText } from "@/lib/recipes";
+import { saveChoice } from "@/lib/recipe-library";
+import { useRecipes } from "@/lib/use-recipes";
+import { SheetButton, sheetStyles } from "./SwipeSheet";
 
 const MIN_SERVINGS = 1;
-const MAX_SERVINGS = 12;
+function Bookmark({ id }: { id: string }) {
+  const { library, save, failure } = useRecipes();
+  const saved = library?.recipes.includes(id);
+  return <>
+    <SheetButton label={saved ? "Saved in My Recipes" : "Save to My Recipes"} disabled={!library || saved}
+      onPress={() => { if (library) void save(saveChoice(library, id)); }} />
+    {!!failure && <Text style={sheetStyles.error} accessibilityRole="alert">{failure}</Text>}
+  </>;
+}
 
 // The matched recipe: ingredients (tap to tick off while shopping or cooking)
 // and the method. The serving stepper rescales the ingredients; ticks and the
 // chosen servings live only on this screen.
 export function RecipeDetails({ dish }: { dish: Dish }) {
+  const tablet = useTabletLayout();
   const [checked, setChecked] = useState<Set<string>>(() => new Set());
   const baseServings = Number.parseInt(dish.servings ?? "", 10) || undefined;
   const [servings, setServings] = useState(baseServings);
-  const recipe = dish.mode === "cook-in" ? RECIPE_DETAILS[dish.id] : undefined;
+  const [copy, setCopy] = useState("");
+  const recipe = recipeFor(dish);
+  const max = Math.max(baseServings ?? 0, dish.notes ? 99 : 12);
   if (!recipe) return null;
   const factor = baseServings && servings ? servings / baseServings : 1;
 
   const changeServings = (by: number) => {
     if (!servings) return;
-    const next = Math.min(MAX_SERVINGS, Math.max(MIN_SERVINGS, servings + by));
+    const next = Math.min(max, Math.max(MIN_SERVINGS, servings + by));
     if (next === servings) return;
     Haptics.selectionAsync();
+    setCopy("");
     setServings(next);
   };
 
@@ -38,19 +54,30 @@ export function RecipeDetails({ dish }: { dish: Dish }) {
     });
   };
 
-  const share = () => {
+  const share = async () => {
+    const message = shoppingListText(dish.name, recipe, servings, factor);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    Share.share({
-      message: shoppingListText(dish.name, recipe, servings, factor),
-      title: `Shopping list: ${dish.name}`,
-    }).catch(() => {});
+    try {
+      if (Platform.OS !== "web") await Share.share({ message, title: `Shopping list: ${dish.name}` });
+      else if (navigator.share) await navigator.share({ text: message });
+      else {
+        await navigator.clipboard.writeText(message);
+        setCopy("Shopping list copied.");
+      }
+    } catch (error) {
+      if (!(error instanceof Error && error.name === "AbortError")) setCopy(message);
+    }
   };
+  if (!recipe.ingredients.length && !recipe.steps.length)
+    return <Text style={styles.ingredientTextBase}>This meal was added by name. No ingredients or steps were added.</Text>;
 
   return (
     <View style={styles.wrap}>
+      {!dish.notes && <Bookmark id={dish.id} />}
+      {!recipe.ingredients.length ? <Text style={styles.stepsNote}>No ingredients were added.</Text> :
       <View style={styles.card}>
         <View style={styles.headingRow}>
-          <Text style={styles.heading}>Ingredients</Text>
+          <Text style={styles.heading} numberOfLines={1} adjustsFontSizeToFit>Ingredients</Text>
           {!!servings && (
             <View style={styles.stepper}>
               <StepperButton
@@ -65,12 +92,14 @@ export function RecipeDetails({ dish }: { dish: Dish }) {
               <StepperButton
                 icon="add"
                 label="More servings"
-                disabled={servings >= MAX_SERVINGS}
+                disabled={servings >= max}
                 onPress={() => changeServings(1)}
               />
             </View>
           )}
         </View>
+        {recipe.personal && factor !== 1 &&
+          <Text style={styles.stepsNote}>Only simple measures change. Check lines marked with the original amount.</Text>}
         {recipe.ingredients.map((group, g) => (
           <View key={g} style={styles.group}>
             {!!group.title && <Text style={styles.groupTitle}>{group.title}</Text>}
@@ -83,14 +112,14 @@ export function RecipeDetails({ dish }: { dish: Dish }) {
                   onPress={() => toggle(key)}
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: done }}
-                  style={styles.ingredientRow}
+                  style={[styles.ingredientRow, tablet && styles.tabletRow]}
                 >
                   <Ionicons
                     name={done ? "checkmark-circle" : "ellipse-outline"}
-                    size={20}
+                    size={tablet ? 25 : 20}
                     color={done ? Colors.green : Colors.textSecondary}
                   />
-                  <Text style={[styles.ingredientText, done && styles.ingredientDone]}>{ingredientText(item, factor)}</Text>
+                  <Text style={[styles.ingredientText, done && styles.ingredientDone]}>{recipeLine(recipe, item, factor)}</Text>
                 </Pressable>
               );
             })}
@@ -98,14 +127,17 @@ export function RecipeDetails({ dish }: { dish: Dish }) {
         ))}
         <Pressable
           onPress={share}
+          accessibilityLabel="Share shopping list"
           accessibilityRole="button"
           style={({ pressed }) => [styles.shareBtn, { opacity: pressed ? 0.8 : 1 }]}
         >
           <Ionicons name="share-outline" size={18} color={Colors.accent} />
           <Text style={styles.shareText}>Share shopping list</Text>
         </Pressable>
-      </View>
+        {!!copy && <Text selectable accessibilityLiveRegion="polite" style={styles.stepsNote}>{copy}</Text>}
+      </View>}
 
+      {!recipe.steps.length ? <Text style={styles.stepsNote}>No steps were added.</Text> :
       <View style={styles.card}>
         <Text style={styles.heading}>Steps</Text>
         {factor !== 1 && (
@@ -128,7 +160,7 @@ export function RecipeDetails({ dish }: { dish: Dish }) {
             <Text style={styles.tipText}>{recipe.tip}</Text>
           </View>
         )}
-      </View>
+      </View>}
     </View>
   );
 }
@@ -144,6 +176,7 @@ function StepperButton({
   disabled: boolean;
   onPress: () => void;
 }) {
+  const tablet = useTabletLayout();
   return (
     <Pressable
       onPress={onPress}
@@ -152,9 +185,9 @@ function StepperButton({
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       hitSlop={8}
-      style={({ pressed }) => [styles.stepperBtn, { opacity: disabled ? 0.35 : pressed ? 0.7 : 1 }]}
+      style={({ pressed }) => [styles.stepperBtn, tablet && styles.tabletStepper, { opacity: disabled ? 0.35 : pressed ? 0.7 : 1 }]}
     >
-      <Ionicons name={icon} size={18} color={Colors.accentGold} />
+      <Ionicons name={icon} size={tablet ? 23 : 18} color={Colors.accentGold} />
     </Pressable>
   );
 }
@@ -171,7 +204,12 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     padding: 16,
   },
+  ingredientTextBase: { fontSize: 16, color: Colors.text, fontFamily: "Poppins_400Regular" },
+  tabletRow: { minHeight: 44, alignItems: "center" },
+  tabletStepper: { width: 44, height: 44, borderRadius: 22 },
   headingRow: {
+    flexWrap: "wrap",
+    gap: 8,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -182,6 +220,7 @@ const styles = StyleSheet.create({
     color: Colors.text,
   },
   stepper: {
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -242,6 +281,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceElevated,
   },
   shareText: {
+    flexShrink: 1,
     fontSize: 15,
     fontFamily: "Poppins_600SemiBold",
     color: Colors.text,
@@ -252,9 +292,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   stepNumber: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    minWidth: 26,
+    minHeight: 26,
+    paddingHorizontal: 4,
+    borderRadius: 18,
     backgroundColor: "rgba(255,107,53,0.12)",
     alignItems: "center",
     justifyContent: "center",

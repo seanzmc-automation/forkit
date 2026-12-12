@@ -17,7 +17,12 @@ export function isLocalHost(host: string): boolean {
 export function getApiUrl(): string {
   let host = process.env.EXPO_PUBLIC_DOMAIN;
 
-  if (!host) {
+  // The guest export is served by its own room API, in staging and production.
+  if (host === "same-origin" && typeof window !== "undefined" && window.location?.origin) {
+    return window.location.origin + "/";
+  }
+
+  if (!host || host === "same-origin") {
     throw new Error(
       'EXPO_PUBLIC_DOMAIN is not set. Set it to the API host — "localhost:5000" for local dev, or the deployed domain for a release build.',
     );
@@ -30,7 +35,7 @@ export function getApiUrl(): string {
 }
 
 /**
- * Image URLs from the server are either absolute (Google photos) or paths on
+ * Image URLs from the server are either absolute (e.g. Unsplash) or paths on
  * the API host such as "/assets/dishes/pad-thai.jpg" (example dish photos).
  */
 export function resolveImageUrl(uri: string): string {

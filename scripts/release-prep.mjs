@@ -169,7 +169,7 @@ Once the release is authorized, verify the merged release commit on origin/main.
 Set RELEASE_SHA to that commit before triggering production builds and submission.
   git tag v${next} "\${RELEASE_SHA:?Set RELEASE_SHA first}" && git push origin refs/tags/v${next}
 After processing, follow "Cutting a release" in docs/release.md for metadata, screenshots,
-previews, TestFlight Friends, Play notes and App Review. Check STORE_COPYRIGHT before uploading.`);
+previews, TestFlight Friends, Play notes and App Review. Verify the editable version, all media and STORE_COPYRIGHT before uploading.`);
 }
 
 const isDirectRun =

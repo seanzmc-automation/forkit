@@ -8,7 +8,9 @@
   const template = $("#dish");
   const deck = template.parentElement;
   let card;
-  const result = $(".result");
+  const demo = $(".demo-inner");
+  const resultTemplate = $(".result");
+  let result;
   const status = $("#vote-status");
   const undo = $(".undo");
   const sound = $(".sound");
@@ -24,6 +26,8 @@
   let audible = false;
   let busy = false;
   let drag = null;
+  let slide = 0;
+  let frame = 0;
   const photo = dish => "/home-media/" + dish.id + ".webp";
   const modeLabel = () => mode === "cook-in" ? "Cook In" : "Dine Out";
 
@@ -73,8 +77,8 @@
     $(".card-tag", view).textContent = modeLabel();
     const recipeButton = $(".card-recipe", view);
     recipeButton.hidden = !dish.recipe;
-    recipeButton.addEventListener("click", () => { if (!busy) showRecipe(dish); });
-    deck.insertBefore(view, result);
+    recipeButton.addEventListener("click", () => { if (!busy && !frame) showRecipe(dish); });
+    modes[mode].page.insertBefore(view, result);
     return view;
   }
 
@@ -87,11 +91,12 @@
   }
 
   function setResult(dish, match) {
-    $(".matched-recipe").hidden = !match || !dish.recipe;
-    $(".result-label").textContent = match ? "It’s a match" : "Round complete";
-    $("h2", result).textContent = match ? (mode === "cook-in" ? dish.name : dish.restaurant) : "Different tastes this round.";
-    $("p", result).textContent = match ? "You and Alex both liked " + dish.name + "." : "You and Alex didn’t pick the same dinner. Try the deck again.";
-    $(".result-art").style.backgroundImage = match ? 'url("' + photo(dish) + '")' : "";
+    $(".matched-recipe", result).hidden = !match || !dish.recipe;
+    $(".result-label", result).textContent = match ? "It’s a match" : "Round complete";
+    const winner = mode === "cook-in" ? dish.name : dish.restaurant;
+    $("h2", result).textContent = match ? winner : "Different tastes this round.";
+    $("p", result).textContent = match ? "You and Alex both liked " + winner + "." : "You and Alex didn’t pick the same dinner. Try the deck again.";
+    $(".result-art", result).style.backgroundImage = match ? 'url("' + photo(dish) + '")' : "";
   }
 
   function render() {
@@ -101,13 +106,14 @@
     const match = last?.vote === "like" && alexLikes.has(last.dish.id);
     const ended = match || votes.length === cards.length;
     // Each dish keeps its own image and transform as it moves up the stack.
+    result = $(".result", state.page);
     state.views ??= cards.map(createCard);
     const remaining = ended ? [] : state.views.slice(votes.length, votes.length + 3);
     if (card) {
       resetPosition();
       card.removeAttribute("id");
     }
-    for (const view of all(".dish-card", deck)) {
+    for (const view of state.views) {
       const depth = remaining.indexOf(view);
       view.hidden = depth < 0;
       view.inert = depth !== 0;
@@ -124,7 +130,7 @@
     result.inert = !ended;
     if (ended) {
       setResult(last?.dish, match);
-      status.textContent = $(".result-label").textContent + ". " + $("p", result).textContent;
+      status.textContent = $(".result-label", result).textContent + ". " + $("p", result).textContent;
     } else {
       status.textContent = modeLabel() + ", card " + (votes.length + 1) + " of " + cards.length + ". " + cards[votes.length].name;
     }
@@ -140,7 +146,7 @@
   }
 
   async function vote(direction) {
-    if (busy || !card) return;
+    if (busy || frame || !card) return;
     busy = true;
     drag = null;
     const { cards, votes } = modes[mode];
@@ -176,26 +182,54 @@
     flight?.cancel();
     busy = false;
     if (isMatch) { celebrate(); playCue("match"); }
-    if (!result.hidden && focusInDeck) $(".restart").focus({ preventScroll: true });
+    if (!result.hidden && focusInDeck) $(".restart", result).focus({ preventScroll: true });
     else if (focusOnCard) card?.focus({ preventScroll: true });
   }
 
   all("[data-vote]").forEach(button => button.addEventListener("click", () => vote(button.dataset.vote)));
-  all("[data-mode]").forEach(button => button.addEventListener("click", () => {
-    if (busy || mode === button.dataset.mode) return;
-    mode = button.dataset.mode;
+  // Like the app, one 400 ms smoothstep drives the card pages, fill and label ink.
+  // Reversals start from the current fraction. Keep both decks and votes mounted.
+  function switchMode(next) {
+    if (busy || drag || mode === next) return;
+    cancelAnimationFrame(frame);
+    mode = next;
+    const from = slide;
+    const to = mode === "cook-in" ? 0 : 1;
+    const start = performance.now();
     render();
-  }));
+    for (const [key, state] of Object.entries(modes)) {
+      state.page.hidden = false;
+      state.page.inert = key !== mode;
+    }
+    function tick(now) {
+      const t = prefersReducedMotion() || from === to ? 1 : Math.min(1, Math.max(0, (now - start) / 400));
+      slide = from + (to - from) * t * t * (3 - 2 * t);
+      demo.style.setProperty("--slide", slide);
+      deck.classList.toggle("sliding", t < 1);
+      if (t < 1) {
+        frame = requestAnimationFrame(tick);
+      } else {
+        frame = 0;
+        for (const state of Object.values(modes)) state.page.hidden = state.page.inert;
+      }
+    }
+    tick(start);
+  }
+  all("[data-mode]").forEach(button => button.addEventListener("click", () => switchMode(button.dataset.mode)));
   undo.addEventListener("click", () => {
-    if (busy) return;
+    if (busy || frame || drag) return;
     modes[mode].votes.pop();
     render();
     if (undo.disabled) card?.focus({ preventScroll: true });
   });
-  $(".restart").addEventListener("click", () => {
-    modes[mode].votes = [];
-    render();
-    card?.focus({ preventScroll: true });
+  deck.addEventListener("click", event => {
+    if (busy || frame || !result.contains(event.target)) return;
+    if (event.target.closest(".matched-recipe")) showRecipe(modes[mode].votes.at(-1)?.dish);
+    if (event.target.closest(".restart")) {
+      modes[mode].votes = [];
+      render();
+      card?.focus({ preventScroll: true });
+    }
   });
   sound.addEventListener("click", () => {
     audible = !audible;
@@ -212,7 +246,7 @@
     if (!event.repeat) vote(event.key === "ArrowRight" ? "like" : "pass");
   });
   deck.addEventListener("pointerdown", event => {
-    if (!card?.contains(event.target) || event.target.closest("button") || busy || !event.isPrimary || event.button !== 0) return;
+    if (!card?.contains(event.target) || event.target.closest("button") || busy || frame || !event.isPrimary || event.button !== 0) return;
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
     card.setPointerCapture(event.pointerId);
     card.classList.add("dragging");
@@ -301,7 +335,6 @@
     recipeDialog.showModal();
     recipeDialog.scrollTop = 0;
   }
-  $(".matched-recipe").addEventListener("click", () => showRecipe(modes[mode].votes.at(-1)?.dish));
 
   all("dialog").forEach(modal => {
     $(".modal-bar button", modal).addEventListener("click", () => modal.close());
@@ -358,6 +391,16 @@
   template.remove();
   $(".dish-photo", template).removeAttribute("src");
   all(".back-card", deck).forEach(view => view.remove());
+  resultTemplate.remove();
+  for (const [key, state] of Object.entries(modes)) {
+    const page = document.createElement("div");
+    page.className = "deck-page";
+    page.style.setProperty("--page", key === "cook-in" ? 0 : 1);
+    page.hidden = page.inert = key !== mode;
+    page.append(resultTemplate.cloneNode(true));
+    deck.append(page);
+    state.page = page;
+  }
   render();
   document.documentElement.classList.add("interactive");
 

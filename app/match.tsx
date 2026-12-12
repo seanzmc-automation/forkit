@@ -1,13 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   View,
-  Text,
+  Linking,
   StyleSheet,
   Platform,
   Pressable,
   ScrollView,
+  useWindowDimensions,
 } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { Text, useTabletLayout } from "@/components/Reading";
+import { releaseResult, resultFor } from "@/lib/match-route";
+import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import Animated, {
@@ -22,22 +25,21 @@ import Animated, {
   FadeInDown,
 } from "react-native-reanimated";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Image } from "expo-image";
+import { useDishImage } from "@/components/DishImage";
 import Colors from "@/constants/colors";
 import { LinearGradient } from "expo-linear-gradient";
-import type { Dish, Meal, SampleReason } from "@/lib/food-data";
+import type { Dish, Meal } from "@/lib/food-data";
 import { PlacesAttribution } from "@/components/PlacesAttribution";
 import { SuggestedDishLabel } from "@/components/SuggestedDishLabel";
 import { GroundedSource } from "@/components/GroundedSource";
 import { MatchActions } from "@/components/MatchActions";
 import { RecipeDetails } from "@/components/RecipeDetails";
-import { RECIPE_DETAILS } from "@/lib/recipes";
+import { recipeFor } from "@/lib/recipes";
 import { SampleRoomNotice } from "@/components/SampleRoomNotice";
 import { SwipeReview } from "@/components/SwipeReview";
 import { ConfettiCannons } from "@/components/ConfettiCannons";
-import { getSwipes } from "@/lib/swipe-review";
 import { useReviewPrompt } from "@/lib/store-review";
-import { getApiUrl, resolveImageUrl } from "@/lib/query-client";
+import { getApiUrl } from "@/lib/query-client";
 
 const MEAL_DECIDED: Record<Meal, string> = {
   breakfast: "Breakfast is decided!",
@@ -46,21 +48,29 @@ const MEAL_DECIDED: Record<Meal, string> = {
 };
 
 export default function MatchScreen() {
-  const { dish: dishParam, meal, sample, code } = useLocalSearchParams<{
-    dish: string;
-    code?: string;
-    meal?: Meal;
-    sample?: SampleReason;
-  }>();
+  const { code } = useLocalSearchParams<{ code?: string }>();
+  return <RoomResult key={code} code={code} />;
+}
+
+function RoomResult({ code }: { code?: string }) {
+  const [result] = useState(() => resultFor(code));
+  useEffect(() => releaseResult(result), [result]);
+  if (!result && code && /^[A-Z0-9]{6}$/.test(code)) {
+    return <Redirect href={{ pathname: "/swipe/[code]", params: { code } }} />;
+  }
+  return <ResultScreen result={result} />;
+}
+
+function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
+  const { code, meal, sample, dish: initialDish, swipes = [] } = result ?? {};
   useReviewPrompt(code);
   const insets = useSafeAreaInsets();
-  const { height } = useSafeAreaFrame();
+  const { width, height } = useSafeAreaFrame();
+  const { fontScale } = useWindowDimensions();
+  const tablet = useTabletLayout();
+  const columns = tablet && Math.min(width, 960) / fontScale >= 680;
   const heroMaxHeight = Math.min(280, (height - insets.top - insets.bottom) * 0.4);
-  const [swipes] = useState(() => getSwipes(code));
 
-  const initialDish: Dish | null = (() => {
-    try { return JSON.parse(dishParam ?? "null"); } catch { return null; }
-  })();
   const placeId = initialDish?.placeReference ? initialDish.placeId : undefined;
   const [roomMatch, setRoomMatch] = useState<{ code: string; dish: Dish } | null>(null);
   useEffect(() => {
@@ -77,8 +87,9 @@ export default function MatchScreen() {
     return () => controller.abort();
   }, [code, placeId]);
   const dish = roomMatch && roomMatch.code === code && roomMatch.dish.placeId === placeId
-    ? roomMatch.dish : initialDish;
-  const hasRecipe = dish?.mode === "cook-in" && !!RECIPE_DETAILS[dish.id];
+    ? roomMatch.dish : initialDish ?? null;
+  const { image, photoShown, description } = useDishImage(dish, true);
+  const hasRecipe = !!dish && !!recipeFor(dish);
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const recipeY = useRef(0);
 
@@ -96,7 +107,7 @@ export default function MatchScreen() {
   }));
 
   useEffect(() => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     heroScale.set(withDelay(200, withSpring(1, { damping: 10, stiffness: 120 })));
     heroOpacity.set(withDelay(200, withTiming(1, { duration: 400 })));
     // Four beats (about 7 s with the delay), then the photo settles at rest.
@@ -116,6 +127,7 @@ export default function MatchScreen() {
         style={{ marginTop: insets.top, marginLeft: insets.left, marginRight: insets.right }}
         contentContainerStyle={[
           styles.content,
+          tablet && styles.tabletContent,
           {
             paddingTop: Platform.OS === "web" ? 67 : 24,
             paddingBottom: insets.bottom + (Platform.OS === "web" ? 34 : 32),
@@ -126,10 +138,10 @@ export default function MatchScreen() {
         <Animated.View entering={FadeInDown.delay(100)} style={styles.matchHeader}>
           <View style={styles.matchBadge}>
             <Ionicons name="flame" size={16} color={Colors.accent} />
-            <Text style={styles.matchBadgeText}>{"IT'S A MATCH"}</Text>
+            <Text maxFontSizeMultiplier={1.8} style={styles.matchBadgeText}>{"IT'S A MATCH"}</Text>
             <Ionicons name="flame" size={16} color={Colors.accent} />
           </View>
-          <Text style={styles.matchTitle}>
+          <Text maxFontSizeMultiplier={2} style={styles.matchTitle}>
             {dish?.mode === "cook-in" ? "Tonight's recipe!" : MEAL_DECIDED[meal ?? "dinner"] ?? MEAL_DECIDED.dinner}
           </Text>
           <Text style={styles.matchSubtitle}>
@@ -138,118 +150,111 @@ export default function MatchScreen() {
           </Text>
         </Animated.View>
 
-        {!!dish?.image && (
-          <Animated.View style={[styles.dishHero, heroStyle]}>
-            {/* Full width: the hero centers its child, so without this the
-                image's width: "100%" resolves against a zero-width wrapper. */}
-            <Animated.View style={[styles.pulseWrap, pulseStyle]}>
-              <View style={[styles.imageContainer, { maxHeight: heroMaxHeight }]}>
-                <Image
-                  source={{ uri: resolveImageUrl(dish.image) }}
-                  style={styles.dishImage}
-                  contentFit="cover"
-                  cachePolicy={dish.photoAuthors || dish.placePhotoCredit ? "none" : "disk"}
-                />
-                <LinearGradient
-                  colors={["transparent", "rgba(0,0,0,0.6)"]}
-                  style={styles.imageGradient}
-                />
-                <View style={styles.heartBadge}>
-                  <Ionicons name="heart" size={20} color={Colors.onAccent} />
-                </View>
-                {/* On the photo so it shows on every screen size: the recipe
-                    itself starts below the fold. */}
-                {hasRecipe && (
-                  <Pressable
-                    onPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      scrollRef.current?.scrollTo({ y: recipeY.current - 16, animated: true });
-                    }}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [styles.recipeBtn, { opacity: pressed ? 0.85 : 1 }]}
-                  >
-                    <Text style={styles.recipeBtnText}>See the recipe</Text>
-                    <Ionicons name="arrow-down" size={18} color={Colors.onAccent} />
-                  </Pressable>
-                )}
-              </View>
-            </Animated.View>
-          </Animated.View>
-        )}
-
         {dish && (
-          <Animated.View entering={FadeInDown.delay(400)} style={styles.dishInfo}>
-            {dish.mode === "cook-in" ? (
-              <>
-                <Text style={styles.dishName}>{dish.name}</Text>
-                <Text style={styles.cuisineText}>{dish.cuisine}</Text>
-                <View style={styles.recipeMetaRow}>
-                  {!!dish.cookTime && (
-                    <View style={styles.recipeMetaTag}>
-                      <Ionicons name="time-outline" size={14} color={Colors.accentGold} />
-                      <Text style={styles.recipeMetaTagText}>{dish.cookTime}</Text>
-                    </View>
-                  )}
-                  {!!dish.servings && (
-                    <View style={styles.recipeMetaTag}>
-                      <Ionicons name="people-outline" size={14} color={Colors.accentGold} />
-                      <Text style={styles.recipeMetaTagText}>{dish.servings} servings</Text>
-                    </View>
-                  )}
-                  {!!dish.difficulty && (
-                    <View style={styles.recipeMetaTag}>
-                      <Ionicons name="speedometer-outline" size={14} color={Colors.accentGold} />
-                      <Text style={styles.recipeMetaTagText}>{dish.difficulty}</Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={styles.dishDesc}>{dish.description}</Text>
-                <View style={styles.priceCard}>
-                  <Ionicons name="pricetag" size={16} color={Colors.accentGold} />
-                  <Text style={styles.priceText}>~{dish.price}/serving</Text>
-                </View>
-              </>
-            ) : dish.placeReference ? (
-              <Text style={styles.dishDesc}>{dish.description}</Text>
-            ) : (
-              <>
-                {/* Same order as the swipe card: restaurant, dish, what it
-                    is, where, then price and rating. */}
-                <View style={styles.restaurantRow}>
-                  <View style={styles.restaurantIcon}>
-                    <Ionicons name="restaurant" size={16} color={Colors.accent} />
+          <View style={columns ? styles.columns : styles.stack}>
+            <Animated.View style={[styles.dishHero, columns && styles.tabletImage, heroStyle]}>
+              {/* Full width: the hero centers its child, so without this the
+                  image's width: "100%" resolves against a zero-width wrapper. */}
+              <Animated.View style={[styles.pulseWrap, pulseStyle]}>
+                <View style={[styles.imageContainer, { maxHeight: heroMaxHeight }, tablet && !columns && styles.wideImage]}>
+                  {image}
+                  <LinearGradient
+                    colors={["transparent", "rgba(0,0,0,0.6)"]}
+                    style={styles.imageGradient}
+                  />
+                  <View style={styles.heartBadge}>
+                    <Ionicons name="heart" size={20} color={Colors.onAccent} />
                   </View>
-                  <Text style={styles.restaurantName}>{dish.restaurant}</Text>
+                  {/* On the photo so it shows on every screen size: the recipe
+                      itself starts below the fold. */}
+                  {hasRecipe && (
+                    <Pressable
+                      onPress={() => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        scrollRef.current?.scrollTo({ y: recipeY.current - 16, animated: true });
+                      }}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [styles.recipeBtn, { opacity: pressed ? 0.85 : 1 }]}
+                    >
+                      <Text maxFontSizeMultiplier={2} style={styles.recipeBtnText}>See the recipe</Text>
+                      <Ionicons name="arrow-down" size={18} color={Colors.onAccent} />
+                    </Pressable>
+                  )}
                 </View>
-                <Text style={styles.dishName}>{dish.name}</Text>
-                <SuggestedDishLabel dish={dish} />
-                {!!dish.description && <Text style={styles.dishDesc}>{dish.description}</Text>}
-                <GroundedSource dish={dish} />
-                {!!dish.address && (
-                  <View style={styles.addressRow}>
-                    <Ionicons name="location-outline" size={14} color={Colors.textSecondary} />
-                    <Text style={styles.addressText}>{dish.address}</Text>
-                  </View>
-                )}
-                <View style={styles.metaRow}>
+              </Animated.View>
+            </Animated.View>
+            <Animated.View entering={FadeInDown.delay(400)} style={[styles.dishInfo, columns && styles.tabletInfo]}>
+              {dish.mode === "cook-in" ? (
+                <>
+                  <Text maxFontSizeMultiplier={2.25} style={styles.dishName}>{dish.name}</Text>
                   <Text style={styles.cuisineText}>{dish.cuisine}</Text>
-                  <Text style={styles.metaDot}>·</Text>
-                  <Text style={styles.metaPrice}>{dish.price}</Text>
-                  {!!dish.rating && dish.rating > 0 && (
-                    <>
-                      <Text style={styles.metaDot}>·</Text>
-                      <Ionicons name="star" size={14} color={Colors.accentGold} />
-                      <Text style={styles.cuisineText}>
-                        {dish.rating.toFixed(1)}
-                        {!!dish.ratingCount && ` (${dish.ratingCount.toLocaleString()})`}
-                      </Text>
-                    </>
+                  <View style={styles.recipeMetaRow}>
+                    {!!dish.cookTime && (
+                      <View style={styles.recipeMetaTag}>
+                        <Ionicons name="time-outline" size={14} color={Colors.accentGold} />
+                        <Text style={styles.recipeMetaTagText}>{dish.cookTime}</Text>
+                      </View>
+                    )}
+                    {!!dish.servings && (
+                      <View style={styles.recipeMetaTag}>
+                        <Ionicons name="people-outline" size={14} color={Colors.accentGold} />
+                        <Text style={styles.recipeMetaTagText}>{dish.servings} servings</Text>
+                      </View>
+                    )}
+                    {!!dish.difficulty && (
+                      <View style={styles.recipeMetaTag}>
+                        <Ionicons name="speedometer-outline" size={14} color={Colors.accentGold} />
+                        <Text style={styles.recipeMetaTagText}>{dish.difficulty}</Text>
+                      </View>
+                    )}
+                  </View>
+                  {!!description && <Text style={styles.dishDesc}>{description}</Text>}
+                  {!!dish.price && <View style={styles.priceCard}>
+                    <Ionicons name="pricetag" size={16} color={Colors.accentGold} />
+                    <Text style={styles.priceText}>~{dish.price}/serving</Text>
+                  </View>}
+                </>
+              ) : dish.placeReference ? (
+                <Text style={styles.dishDesc}>{description}</Text>
+              ) : (
+                <>
+                  {/* The place wins even if people liked different dishes. */}
+                  <View style={styles.restaurantRow}>
+                    <View style={styles.restaurantIcon}>
+                      <Ionicons name="restaurant" size={16} color={Colors.accent} />
+                    </View>
+                    <Text style={styles.restaurantName}>{dish.restaurant}</Text>
+                  </View>
+                  <Text style={styles.likedDish}>{dish.name}</Text>
+                  <SuggestedDishLabel dish={dish} photoShown={photoShown} />
+                  {!!description && <Text style={styles.dishDesc}>{description}</Text>}
+                  <GroundedSource dish={dish} />
+                  {!!dish.address && (
+                    <View style={styles.addressRow}>
+                      <Ionicons name="location-outline" size={14} color={Colors.textSecondary} />
+                      <Text style={styles.addressText}>{dish.address}</Text>
+                    </View>
                   )}
-                </View>
-              </>
-            )}
-            <PlacesAttribution dish={dish} />
-          </Animated.View>
+                  <View style={styles.metaRow}>
+                    <Text style={styles.cuisineText}>{dish.cuisine}</Text>
+                    <Text style={styles.metaDot}>·</Text>
+                    <Text style={styles.metaPrice}>{dish.price}</Text>
+                    {!!dish.rating && dish.rating > 0 && (
+                      <>
+                        <Text style={styles.metaDot}>·</Text>
+                        <Ionicons name="star" size={14} color={Colors.accentGold} />
+                        <Text style={styles.cuisineText}>
+                          {dish.rating.toFixed(1)}
+                          {!!dish.ratingCount && ` (${dish.ratingCount.toLocaleString()})`}
+                        </Text>
+                      </>
+                    )}
+                  </View>
+                </>
+              )}
+              <PlacesAttribution dish={dish} photoShown={photoShown} />
+            </Animated.View>
+          </View>
         )}
 
         {dish && (
@@ -306,21 +311,14 @@ export default function MatchScreen() {
             </LinearGradient>
           </Pressable>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="New Session"
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              router.dismissTo("/");
-            }}
-            style={({ pressed }) => [
-              styles.secondaryBtn,
-              { opacity: pressed ? 0.7 : 1 },
-            ]}
-          >
-            <Ionicons name="add-circle-outline" size={20} color={Colors.textSecondary} />
-            <Text style={styles.secondaryBtnText}>New Session</Text>
-          </Pressable>
+          {Platform.OS === "web" && (
+            <Pressable accessibilityRole="link" accessibilityLabel="Get ForkIt"
+              onPress={() => void Linking.openURL(new URL("/get", getApiUrl()).href)}
+              style={({ pressed }) => [styles.secondaryBtn, pressed && { opacity: 0.7 }]}>
+              <Ionicons name="download-outline" size={20} color={Colors.textSecondary} />
+              <Text style={styles.secondaryBtnText}>Get ForkIt</Text>
+            </Pressable>
+          )}
         </Animated.View>
       </ScrollView>
       <ConfettiCannons />
@@ -335,6 +333,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     gap: 24,
   },
+  tabletContent: { width: "100%", maxWidth: 960, alignSelf: "center" },
+  columns: { flexDirection: "row", alignItems: "center", gap: 28 },
+  stack: { gap: 24 },
+  tabletImage: { width: "43%" },
+  wideImage: { aspectRatio: 2.2 },
+  tabletInfo: { flex: 1 },
   matchHeader: {
     alignItems: "center",
     gap: 8,
@@ -373,6 +377,7 @@ const styles = StyleSheet.create({
   },
   pulseWrap: {
     width: "100%",
+    alignItems: "center",
   },
   imageContainer: {
     width: "100%",
@@ -380,10 +385,6 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     overflow: "hidden",
     position: "relative",
-  },
-  dishImage: {
-    width: "100%",
-    height: "100%",
   },
   imageGradient: {
     position: "absolute",
@@ -432,6 +433,11 @@ const styles = StyleSheet.create({
   },
   restaurantName: {
     flex: 1,
+    fontSize: 26,
+    fontFamily: "Poppins_700Bold",
+    color: Colors.text,
+  },
+  likedDish: {
     fontSize: 20,
     fontFamily: "Poppins_600SemiBold",
     color: Colors.text,

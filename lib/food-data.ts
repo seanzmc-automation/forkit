@@ -4,11 +4,8 @@ export type SessionMode = "dine-out" | "cook-in";
 // which dishes (breakfast or not) make the deck.
 export type Meal = "breakfast" | "lunch" | "dinner";
 
-// Why a dine-out room is using the made-up restaurants in DISHES instead of
-// real places: the host sent no location, none were found near it, the
-// lookup itself failed (no Places key, an API error), or Places capacity
-// was busy.
-export type SampleReason = "no-location" | "no-restaurants" | "lookup-failed" | "busy";
+// Keep the lookup outcome so the room can suggest an appropriate next action.
+export type SampleReason = "no-location" | "no-restaurants" | "lookup-failed" | "busy" | "closed" | "no-menu" | "examples";
 export const MEALS: Meal[] = ["breakfast", "lunch", "dinner"];
 
 // How a dine-out room deals its cards: "places" is one card per restaurant
@@ -50,25 +47,31 @@ export interface PlacePhotoCredit {
   authors: PlacePhotoAuthor[];
 }
 
-export interface Dish {
-  id: string;
-  name: string;
+// Older clients receive these two parts together on every card.
+export interface Restaurant {
   restaurant: string;
   cuisine: string;
-  description: string;
-  image: string;
   price: string;
   rating?: number;
   address?: string;
   placeId?: string;
   placeAttributions?: { provider: string; providerUri?: string }[];
+  ratingCount?: number;
+  // Places details for the match screen's actions.
+  mapsUrl?: string;
+  phone?: string;
+  website?: string;
+}
+
+export interface MenuItem {
+  id: string;
+  name: string;
+  description: string;
+  image: string;
   // A match notification can outlive its room. Only the place ID is stored.
   placeReference?: boolean;
-  // Set when `image` is the place's own Google photo, not one of the dish:
-  // its authors, whom Places requires us to credit.
+  // Legacy room payloads only. Ignore the venue photo and contributor URLs.
   photoAuthors?: string[];
-  // The individual photo and its contributors, as supplied by Google Places.
-  // photoAuthors above is kept for older app builds and notifications.
   placePhotoCredit?: PlacePhotoCredit;
   // Set when `image` is an example photo of the dish (Wikimedia Commons)
   // rather than a photo of this restaurant. Its license requires this credit
@@ -80,14 +83,14 @@ export interface Dish {
   // when it came from spoonacular (credited wherever it's shown, and `image`
   // may be its photo), "curated" when from our own list of chain menus.
   menuSource?: "spoonacular" | "curated";
-  ratingCount?: number;
-  // Places details for the match screen's actions.
-  mapsUrl?: string;
-  phone?: string;
-  website?: string;
   // Set when the dish came from Gemini Maps grounding; these Google Maps links
   // must be shown right after the dish (Google's grounding terms).
   groundedSources?: GroundedSource[];
+}
+
+export interface Dish extends Restaurant, MenuItem {
+  // Personal Cook In cards only. Built-in recipes are always looked up by ID.
+  notes?: { ingredients: string[]; steps: string[] };
   cookTime?: string;
   servings?: string;
   difficulty?: string;
@@ -601,6 +604,11 @@ export function shuffleDishes(meal: Meal): Dish[] {
   );
 }
 
-export function shuffleRecipes(): Dish[] {
-  return [...RECIPES].sort(() => Math.random() - 0.5);
+export function shuffleRecipes(recipes: readonly Dish[] = RECIPES): Dish[] {
+  const deck = [...recipes];
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
 }

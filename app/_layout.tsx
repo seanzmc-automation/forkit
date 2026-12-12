@@ -1,3 +1,4 @@
+import { matchRoute } from "@/lib/match-route";
 import { Stack, router } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState } from "react";
@@ -51,9 +52,7 @@ function RootLayoutNav() {
   // one that cold-starts the app is picked up by the start screen instead.
   useEffect(
     () =>
-      onMatchTapped(({ dish, meal, sample, code }) =>
-        router.push({ pathname: "/match", params: { dish: JSON.stringify(dish), meal, sample, code } })
-      ),
+      onMatchTapped(match => router.push(matchRoute(match))),
     []
   );
 

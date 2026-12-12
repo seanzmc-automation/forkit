@@ -3,9 +3,7 @@
 // lists ("Red Pepper Strips" at Chick-fil-A). Checked before spoonacular, so
 // these chains cost no quota and never fall back to a dishless card.
 //
-// Names are as the chain words them. Cards show the place's own Google
-// photo, labeled as a photo of the place: never a generic example photo,
-// since a stock cheeseburger standing in for a Big Mac fools nobody.
+// Use the chain's wording so artwork can match the precise menu item.
 // Breakfast items show only in breakfast rooms, and everything else only at
 // lunch and dinner.
 //
@@ -18,10 +16,13 @@ import { sameChain } from "./chain-menus";
 export interface CuratedDish {
   name: string;
   breakfast?: boolean;
+  // A versioned filename in assets/dishes/approved, only with recorded
+  // permission to distribute that exact item's photo. None enabled yet.
+  approvedPhoto?: string;
 }
 
-const d = (name: string): CuratedDish => ({ name });
-const b = (name: string): CuratedDish => ({ name, breakfast: true });
+const d = (name: string, approvedPhoto?: string): CuratedDish => ({ name, approvedPhoto });
+const b = (name: string, approvedPhoto?: string): CuratedDish => ({ name, approvedPhoto, breakfast: true });
 
 // Each chain's names as Google tends to give them; a place matches when its
 // name equals one or extends it ("Chili's Grill & Bar" -> "Chili's").

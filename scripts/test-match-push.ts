@@ -35,6 +35,10 @@ async function checkMatchPush() {
       [upgraded.token, "dinner_bell.wav", "matches-dinner-bell"],
     ]);
     assert.ok(requests[0].every((m) => m.data.code === "TEST01"));
+    await sendMatchPush([fresh], "TEST02", { ...DISHES[0], mode: "cook-in", name: "Private meal",
+      notes: { ingredients: ["Private ingredient"], steps: ["Private method"] } });
+    assert.deepEqual(requests[1][0].data, { type: "match", code: "TEST02", reopen: true });
+    assert.doesNotMatch(JSON.stringify(requests[1]), /Private/);
   } finally {
     globalThis.fetch = originalFetch;
   }

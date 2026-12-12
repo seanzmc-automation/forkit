@@ -58,6 +58,19 @@ async function instantRoom(body) {
 async function checkInviteAfterSwiping() {
   const { code, dishes } = await instantRoom({ mode: "cook-in", recipeOrder: ["r3", "r1", "r2"] });
   assert.deepEqual(dishes.slice(0, 3).map(dish => dish.id), ["r3", "r1", "r2"]);
+  if (process.env.CHECK_BROWSER_GUEST) {
+    const invitation = await fetch(origin + "/join/" + code);
+    const html = await invitation.text();
+    assert.ok(html.includes("forkit://join/" + code));
+    assert.ok(html.includes('href="/swipe/' + code + '"'));
+    const browser = await fetch(origin + "/swipe/" + code);
+    assert.equal(browser.status, 200);
+    assert.equal(browser.headers.get("referrer-policy"), "no-referrer");
+    const assets = [...(await browser.text()).matchAll(/<script src="(\/_expo\/[^"]+)"/g)];
+    assert.ok(assets.length);
+    for (const [, asset] of assets) assert.equal((await fetch(origin + asset, { method: "HEAD" })).status, 200);
+    assert.equal((await fetch(origin + "/join/invalid-code")).status, 400);
+  }
   const host = await join(code, "Host", { swipes: { r3: "pass", r1: "like" }, round: 1 });
   assert.equal(snapshotCount(host.joined, host.id), 2);
   host.send({ type: "swipe", dishId: "r2", vote: "like" });
@@ -103,6 +116,101 @@ async function checkRestaurantMajority() {
   const matchedState = await (await fetch(origin + "/api/sessions/" + code, { signal })).json();
   assert.deepEqual(Object.keys(matchedState).sort(), ["code", "matchedDish", "mode", "status"]);
   assert.equal(matchedState.status, "matched");
+}
+
+async function checkRecipeSelection() {
+  const mine = { id: "my_" + "a".repeat(32), name: "Private meal",
+    notes: { ingredients: ["Private ingredient"], steps: ["Private method"] } };
+  const body = { mode: "cook-in", recipeSelection: [mine, "r2", "r3"] };
+  const invalid = await fetch(origin + "/api/sessions", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...body, swipeFirst: true }), signal,
+  });
+  assert.equal(invalid.status, 400);
+  const { code, dishes, session } = await instantRoom({ ...body, sharePersonalRecipes: true });
+  assert.equal(session.shortlist, true);
+  assert.deepEqual(dishes.map(d => d.id), [mine.id, "r2", "r3"]);
+  const outsider = new WebSocket(origin.replace("http:", "ws:") + "/ws");
+  sockets.push(outsider);
+  await once(outsider, "open", { signal });
+  async function rejected(options) {
+    const pending = once(outsider, "message", { signal });
+    outsider.send(JSON.stringify({ type: "join", code, userId: randomUUID(), ...options }));
+    const [data] = await pending;
+    const reply = JSON.parse(data);
+    assert.equal(reply.type, "error");
+    assert.ok(!String(data).includes("Private"));
+    return reply.message;
+  }
+  assert.match(await rejected({}), /Update ForkIt/);
+  const credentials = { supportsPersonalRecipes: true, reconnectToken: randomUUID() };
+  const host = await join(code, "Host", credentials);
+  const friend = await join(code, "Guest", { ...credentials, reconnectToken: randomUUID() });
+  assert.deepEqual(friend.joined.dishes, dishes);
+  const like = { type: "swipe", dishId: mine.id, vote: "like" };
+  host.send(like);
+  await expectCount(friend, host.id, 1);
+  friend.send(like);
+  await expectCount(host, friend.id, 1);
+  const result = await host.next("match");
+  assert.deepEqual(result.dish.notes, mine.notes);
+  assert.ok(!JSON.stringify(result.session).includes("Private"));
+  const summary = await (await fetch(origin + "/api/sessions/" + code, { signal })).json();
+  assert.deepEqual(summary, { code, status: "matched", mode: "cook-in" });
+  assert.match(await rejected({ ...credentials, userId: host.id, reconnectToken: randomUUID() }), /ended/);
+  assert.match(await rejected(credentials), /ended/);
+  host.send({ type: "join", code, userId: host.id, ...credentials });
+  assert.deepEqual((await host.next("match")).dish.notes, mine.notes);
+  for (const ws of [outsider, host.ws, friend.ws]) ws.close();
+}
+
+async function checkPlannedGroup() {
+  const { code, dishes } = await instantRoom({ mode: "cook-in", expectedCount: 4 });
+  const token = randomUUID();
+  const host = await join(code, "Host", { reconnectToken: token });
+  const peer = await join(code, "Guest");
+  const vote = { type: "swipe", dishId: dishes[0].id, vote: "like" };
+  host.send(vote);
+  await expectCount(peer, host.id, 1);
+  peer.send(vote);
+  await expectCount(host, peer.id, 1);
+  const smaller = { type: "set_group_size", expectedCount: 3, round: 1 };
+  peer.send(smaller); // A guest cannot reduce the threshold.
+  host.send({ ...smaller, expectedCount: 26 });
+  host.send({ ...smaller, round: 0 });
+  host.ws.close();
+  const away = (await peer.next("member_left")).session;
+  assert.equal(away.hostId, host.id);
+  assert.equal(away.expectedCount, 4);
+  assert.equal(away.status, "swiping");
+  const returning = await join(code, "Host", { userId: host.id, reconnectToken: token });
+  const third = await join(code, "Third");
+  const fourth = await join(code, "Fourth");
+  assert.equal(fourth.joined.session.status, "swiping");
+  third.send(vote);
+  await expectCount(returning, third.id, 1);
+  const result = await returning.next("match");
+  assert.equal(result.dish.id, vote.dishId);
+  returning.send({ ...smaller, expectedCount: 9 });
+  returning.send({ type: "join", userId: host.id, code, reconnectToken: token });
+  assert.equal((await returning.next("match")).session.expectedCount, 4);
+  for (const member of [returning, peer, third, fourth]) member.ws.close();
+
+  const other = await instantRoom({ mode: "cook-in", expectedCount: 4 });
+  const first = await join(other.code, "First");
+  const second = await join(other.code, "Second");
+  const last = await join(other.code, "Last");
+  first.send({ type: "leave" });
+  const state = (await second.next("member_left")).session;
+  assert.equal(state.expectedCount, 4);
+  assert.equal(state.hostId, second.id);
+  second.send(vote);
+  await expectCount(last, second.id, 1);
+  last.send(vote);
+  await expectCount(second, last.id, 1);
+  second.send(smaller);
+  assert.equal((await second.next("match")).session.expectedCount, 3);
+  for (const member of [first, second, last]) member.ws.close();
 }
 
 async function checkOversizedPayloadContained() {
@@ -368,6 +476,8 @@ try {
   await checkProductionOriginPolicy();
   await checkInviteAfterSwiping();
   await checkRestaurantMajority();
+  await checkPlannedGroup();
+  await checkRecipeSelection();
   const response = await fetch(origin + "/api/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -416,7 +526,7 @@ try {
   const match = await build9.next("match");
   assert.equal(match.dish.id, first.id);
   assert.equal(match.session.status, "matched");
-  console.log("Invite handoff, two-voter minimum, restaurant majority, private progress, build 9 compatibility and reconnect passed.");
+  console.log("Invite handoff, two-voter minimum, planned group and host transfer, private shortlist, restaurant majority, private progress, build 9 compatibility and reconnect passed.");
 } finally {
   for (const ws of sockets) ws.terminate();
 }

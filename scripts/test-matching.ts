@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { choiceFor, selectedRecipes } from "../shared/recipe-selection";
+import { matchRoute, releaseResult, resultFor } from "../lib/match-route";
+import { decodeDeck, encodeDeck } from "../shared/menu-deck";
 import type { Dish } from "../lib/food-data";
 import {
   cardCount,
   checkForMatch,
   dealDeck,
+  mayVoteOn,
   mealTime,
   openAt,
   replayedSwipes,
@@ -28,6 +32,88 @@ function makeDish(overrides: Partial<Dish> & { id: string; name: string; restaur
 function makeMembers(entries: [string, Record<string, "like" | "pass">][]): Map<string, MatchableMember> {
   return new Map(entries.map(([id, swipes]) => [id, { id, swipes }]));
 }
+
+describe("exact recipe selection", () => {
+  const mine = { id: "my_" + "a".repeat(32), name: "Station chili", servings: "6",
+    notes: { ingredients: ["2 cups beans"], steps: ["Simmer."] } };
+  it("copies only the selected recipes, preserves canonical IDs and keeps results out of routes", () => {
+    const local = structuredClone(mine);
+    const deck = selectedRecipes(["r2", local, "r1"], true)!;
+    assert.deepEqual(deck.map(choiceFor), ["r2", mine, "r1"]);
+    local.notes.steps[0] = "Edited later";
+    assert.equal(deck[1].notes!.steps[0], "Simmer.");
+    assert.equal(deck[1].image, "");
+    const route = matchRoute({ code: "FORKIT", dish: deck[1] });
+    assert.deepEqual(route.params, { code: "FORKIT" });
+    assert.equal(resultFor("FORKIT")?.dish.name, mine.name);
+    assert.equal(resultFor("SECOND"), undefined);
+    assert.equal(matchRoute({ code: "FORKIT" }).pathname, "/swipe/[code]");
+  });
+  it("hands off the review once and never clears another room’s pending result", () => {
+    const [personal, builtIn] = selectedRecipes([mine, "r2"], true)!;
+    const swipes = [{ dish: personal, vote: "pass" as const }];
+    const route = matchRoute({ code: "FIRST1", dish: builtIn, swipes });
+    assert.deepEqual(route.params, { code: "FIRST1" });
+    const first = resultFor("FIRST1");
+    assert.equal(first?.swipes?.[0].dish.name, mine.name);
+    releaseResult(first);
+    assert.equal(resultFor("FIRST1"), undefined);
+    matchRoute({ code: "FIRST1", dish: personal });
+    releaseResult(first);
+    assert.equal(resultFor("FIRST1")?.dish.name, mine.name);
+    matchRoute({ code: "FIRST1" });
+    assert.equal(resultFor("FIRST1"), undefined);
+  });
+  it("never pads or accepts invalid, unconsented, oversized or image-bearing entries", () => {
+    assert.equal(selectedRecipes([mine], false), undefined);
+    assert.equal(selectedRecipes(["r1"], false)?.length, 1);
+    for (const choice of [[], ["r1", "r1"], ["unknown"], [mine, mine], [{ ...mine, id: "r1" }],
+      [{ ...mine, name: " " }], [{ ...mine, servings: "0" }], [{ ...mine, image: "https://example.org" }],
+      [{ ...mine, notes: { ingredients: [], steps: ["x".repeat(1201)] } }], Array(31).fill("r1")]) {
+      assert.equal(selectedRecipes(choice, true), undefined);
+    }
+  });
+});
+
+describe("negotiated menu decks", () => {
+  it("round trips interleaved menus, attributes and per-dish prices without changing old clients", () => {
+    const a = makeDish({ id: "a", placeId: "a", restaurant: "First", name: "Tacos",
+      placeAttributions: [{ provider: "Example" }], address: "1 A Road", phone: "5555555555" });
+    const b = { ...a, id: "b", placeId: "b", address: "2 B Road" };
+    const dishes = [a, b, { ...a, id: "a2", name: "Burrito", suggested: true },
+      { ...b, id: "b2", name: "Burrito", price: "$" }];
+    assert.equal(encodeDeck(dishes, false), dishes);
+    const wire = encodeDeck(dishes, true);
+    assert.ok(!Array.isArray(wire));
+    assert.equal(wire.restaurants.length, 3);
+    const json = (value: unknown) => JSON.parse(JSON.stringify(value));
+    assert.deepEqual(json(decodeDeck(json(wire))), dishes);
+    assert.equal(decodeDeck(dishes), dishes);
+    const recipe = [{ ...a, placeId: undefined, mode: "cook-in" as const }];
+    assert.equal(encodeDeck(recipe, true), recipe);
+  });
+});
+
+describe("planned groups", () => {
+  it("uses the larger of the plan and joined count, including before reshuffling", () => {
+    const session: MatchableSession = {
+      mode: "cook-in", status: "swiping", expectedCount: 4,
+      dishes: [makeDish({ id: "r1", mode: "cook-in", name: "Ramen", restaurant: "Home" })],
+      members: makeMembers([["a", { r1: "like" }], ["b", { r1: "like" }]]),
+    };
+    assert.equal(checkForMatch(session), false);
+    assert.equal(roundFinished(session), false);
+    for (const id of ["c", "d"]) session.members.set(id, { id, swipes: { r1: "pass" } });
+    session.expectedCount = 2;
+    assert.equal(checkForMatch(session), false);
+    assert.equal(roundFinished(session), true);
+    session.members.get("c")!.swipes.r1 = "like";
+    assert.equal(checkForMatch(session), true);
+    session.expectedCount = 8;
+    assert.equal(checkForMatch(session), false);
+    assert.equal(session.status, "matched");
+  });
+});
 
 describe("checkForMatch (cook-in)", () => {
   const recipes: Dish[] = [
@@ -101,6 +187,39 @@ describe("checkForMatch (dine-out)", () => {
     makeDish({ id: "a2", name: "Steak", restaurant: "Grill House", placeId: "p1" }),
     makeDish({ id: "b1", name: "Pad Thai", restaurant: "Thai Kitchen", placeId: "p2" }),
   ];
+
+  it("keeps branches separate, counts distinct members and chooses a stable dish and address", () => {
+    const west = { ...dishes[0], address: "1 West St" };
+    const east = { ...west, id: "e1", placeId: "east", address: "2 East St" };
+    const steak = { ...dishes[1], address: west.address };
+    const base: MatchableSession = {
+      mode: "dine-out", deck: "dishes", status: "swiping", dishes: [west, steak, east],
+      members: makeMembers([["one", { a1: "like", a2: "like" }], ["two", { e1: "like" }]]),
+    };
+    assert.equal(checkForMatch(base), false);
+    const votes: [string, Record<string, "like">][] = [["one", { a1: "like" }], ["two", { a2: "like" }]];
+    for (const order of [votes, votes.slice().reverse()]) {
+      const session = { ...base, members: makeMembers(order) };
+      assert.equal(checkForMatch(session), true);
+      assert.equal(session.matchedDish?.id, "a1");
+      assert.equal(session.matchedDish?.placeId, "p1");
+      assert.equal(session.matchedDish?.address, "1 West St");
+    }
+  });
+
+  it("counts one by-place card during swiping, replay and round completion", () => {
+    const member = { id: "one", swipes: { a1: "like", a2: "pass" } as const };
+    const session: MatchableSession = {
+      mode: "dine-out", deck: "places", status: "swiping", dishes,
+      members: new Map([[member.id, member]]),
+    };
+    assert.equal(mayVoteOn(session, { id: "one", swipes: { a1: "like" } }, "a2"), false);
+    assert.deepEqual(replayedSwipes(session, member.swipes), { a1: "like" });
+    assert.equal(roundFinished(session), false);
+    session.deck = "dishes";
+    assert.deepEqual(replayedSwipes(session, member.swipes), member.swipes);
+    assert.equal(mayVoteOn(session, member, "a2"), true);
+  });
 
   it("matches across different dishes at the same restaurant and picks the most-liked dish", () => {
     const session: MatchableSession = {

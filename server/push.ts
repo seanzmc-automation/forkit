@@ -29,6 +29,7 @@ const MEAL_TITLE: Record<Meal, string> = {
 };
 
 function matchText(dish: Dish, meal: Meal): { title: string; body: string } {
+  if (dish.notes) return { title: "It's a match!", body: "Open ForkIt to see your group’s recipe." };
   if (dish.mode === "cook-in") {
     return { title: "It's a match!", body: `Tonight's recipe: ${dish.name}` };
   }
@@ -71,7 +72,8 @@ export async function sendMatchPush(
     sound: matchChannel ? MATCH_SOUND_FILE : "default",
     channelId: matchChannel ?? "default",
     // sample lets the match screen say why a sample room's places are made up.
-    data: { type: "match", code, meal, sample, dish: dishForPayload(dish) },
+    data: dish.notes ? { type: "match", code, reopen: true }
+      : { type: "match", code, meal, sample, dish: dishForPayload(dish) },
   }));
   try {
     const res = await fetch(EXPO_PUSH_URL, {

@@ -1,4 +1,4 @@
-import type { Deck, Dish, Meal, PlacePhotoAuthor, SampleReason } from "../lib/food-data";
+import type { Deck, Dish, Meal, SampleReason } from "../lib/food-data";
 import { shuffleDishes } from "../lib/food-data";
 import { chainMenusEnabled, fetchChainDishes, type ChainDish } from "./chain-menus";
 import { CUISINE_DISHES } from "./cuisine-dishes";
@@ -7,12 +7,12 @@ import { examplePhotoFor, type DishPhoto } from "./dish-photos";
 import { acquirePlacesSlot } from "./limits";
 import { dealDeck, openAt, pickRandom, type OpeningPeriod } from "./matching";
 import { fetchPopularDishes, menuGroundingEnabled, type GroundedMenu } from "./menu-grounding";
-import { safeGoogleMapsUrl, safeHttpsUrl, safeWebUrl } from "../shared/safe-url";
+import { isUsAddress, withMenuArtwork } from "../shared/menu-art";
+import { safeGoogleMapsUrl, safeWebUrl } from "../shared/safe-url";
 
 const GOOGLE_API_KEY = process.env.GOOGLE_PLACES_API_KEY || "";
 const PLACES_API_BASE = "https://places.googleapis.com/v1";
 const PLACES_SEARCH_TIMEOUT_MS = 10_000;
-const PHOTO_RESOLVE_TIMEOUT_MS = 6_000;
 
 // Each new round of a dine-out room searches this much farther out (up to
 // Places' 50 km limit), so it has places the last round didn't.
@@ -70,13 +70,6 @@ function extractCuisine(types: string[]): string {
   return "Restaurant";
 }
 
-// Dishes worth suggesting for a place, or null when any guess would be a
-// reach. Fast-food chains have their own fixed menus ("House Appetizer
-// Sampler" at McDonald's), and places with no known cuisine get nothing:
-// those become restaurant-only cards instead of invented dishes.
-// Places formats US addresses as "..., City, ST 12345, USA".
-const isUsAddress = (address?: string) => /,\s*(USA|United States)\s*$/i.test(address || "");
-
 // Which meals each place type's suggested dishes suit. The morning types'
 // dishes (pancakes, eggs Benedict, avocado toast) are only for breakfast
 // rooms, and the rest only for lunch and dinner: a place typed both
@@ -132,54 +125,6 @@ function exampleImage(example: DishPhoto) {
   };
 }
 
-// The swipe card is portrait, about 360x500 pt (1100x1500 px on a 3x
-// phone, more on the largest), and crops a landscape photo to its height.
-// An 800x600 request was stretched 2.5x to fill it, so ask for enough
-// height to fill the card; the width cap only bounds panoramas. Every size
-// is the same one billed request.
-const CARD_PHOTO_HEIGHT_PX = 1600;
-const CARD_PHOTO_WIDTH_PX = 2400;
-// A place's photo whose shorter side is under this would still be blown up
-// on the card. Wawa's first photo, its own storefront shot, is 500x400.
-const MIN_CARD_PHOTO_PX = 1000;
-
-// Which of a place's photos to resolve: Google's first (its pick) unless
-// it is too small for the card, then the first big enough one, else the
-// biggest. Places lists each photo's size, so this costs nothing.
-function pickPhotoIndex(photos: { widthPx?: number; heightPx?: number }[]): number {
-  const shortSide = (p: { widthPx?: number; heightPx?: number }) =>
-    Math.min(p.widthPx || 0, p.heightPx || 0);
-  const sharp = photos.findIndex((p) => shortSide(p) >= MIN_CARD_PHOTO_PX);
-  if (sharp >= 0) return sharp;
-  let best = 0;
-  photos.forEach((p, i) => {
-    if (shortSide(p) > shortSide(photos[best])) best = i;
-  });
-  return best;
-}
-
-/**
- * Sanitizes Google Places photo author links while preserving display names
- * required for photo attribution.
- */
-export function sanitizePhotoAuthors(
-  authors: { displayName?: unknown; uri?: unknown; photoUri?: unknown }[] | undefined
-): PlacePhotoAuthor[] {
-  const sanitized: PlacePhotoAuthor[] = [];
-  for (const author of authors ?? []) {
-    const displayName = typeof author?.displayName === "string" ? author.displayName.trim() : "";
-    if (!displayName) continue;
-    const uri = safeGoogleMapsUrl(author.uri, { allowProtocolRelative: true });
-    const photoUri = safeHttpsUrl(author.photoUri, { allowProtocolRelative: true });
-    sanitized.push({
-      displayName,
-      ...(uri ? { uri } : {}),
-      ...(photoUri ? { photoUri } : {}),
-    });
-  }
-  return sanitized;
-}
-
 /**
  * Sanitizes third-party place attributions while preserving provider text.
  */
@@ -199,24 +144,6 @@ export function sanitizePlaceAttributions(
   return sanitized.length > 0 ? sanitized : undefined;
 }
 
-async function resolvePhotoUrl(photoName: string): Promise<string> {
-  const url = `${PLACES_API_BASE}/${photoName}/media?maxHeightPx=${CARD_PHOTO_HEIGHT_PX}&maxWidthPx=${CARD_PHOTO_WIDTH_PX}&key=${GOOGLE_API_KEY}`;
-  try {
-    const res = await fetch(url, {
-      redirect: "manual",
-      signal: AbortSignal.timeout(PHOTO_RESOLVE_TIMEOUT_MS),
-    });
-    // Only the redirect target (a googleusercontent URL) is safe to hand to
-    // clients. The request URL carries our API key, so never fall back to it;
-    // an unresolved photo is skipped instead.
-    const location = safeHttpsUrl(res.headers.get("location"));
-    if (location && !location.includes(GOOGLE_API_KEY)) return location;
-    return "";
-  } catch {
-    return "";
-  }
-}
-
 export function logIntegrations() {
   // Which optional integrations this process can see. Missing keys fall back
   // silently at request time, so this is the one place a misconfigured env
@@ -226,6 +153,13 @@ export function logIntegrations() {
       `Gemini menu grounding ${menuGroundingEnabled() ? "on" : "OFF (suggested dishes)"}, ` +
       `spoonacular chain menus ${chainMenusEnabled() ? "on" : "OFF (suggested dishes)"}`
   );
+}
+
+function curatedMenu(name: string, meal: Meal) {
+  return curatedChainDishes(name, meal)?.map(item => ({
+    name: item.name, breakfast: !!item.breakfast, source: "curated" as const,
+    image: item.approvedPhoto ? `/assets/dishes/approved/${item.approvedPhoto}` : null,
+  }));
 }
 
 export async function fetchNearbyRestaurants(
@@ -247,7 +181,7 @@ export async function fetchNearbyRestaurants(
   const release = await acquirePlacesSlot(clientKey);
   if (!release) {
     console.warn("Dine Out lookup budget exhausted, using fallback dishes");
-    return { dishes: shuffleDishes(meal), sample: "lookup-failed" };
+    return { dishes: shuffleDishes(meal), sample: "busy" };
   }
 
   try {
@@ -260,7 +194,7 @@ export async function fetchNearbyRestaurants(
         // Atmosphere SKU, so the phone, website, Maps URL and opening hours
         // cost nothing extra.
         "X-Goog-FieldMask":
-          "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.rating,places.userRatingCount,places.priceLevel,places.attributions,places.photos,places.editorialSummary,places.primaryTypeDisplayName,places.googleMapsUri,places.nationalPhoneNumber,places.websiteUri,places.regularOpeningHours",
+          "places.id,places.displayName,places.formattedAddress,places.location,places.types,places.rating,places.userRatingCount,places.priceLevel,places.attributions,places.editorialSummary,places.primaryTypeDisplayName,places.googleMapsUri,places.nationalPhoneNumber,places.websiteUri,places.regularOpeningHours",
       },
       body: JSON.stringify({
         includedPrimaryTypes: ["restaurant"],
@@ -281,86 +215,41 @@ export async function fetchNearbyRestaurants(
       // coordinates included, and the privacy policy says those are never logged.
       void response.body?.cancel().catch(() => {});
       console.error(`Google Places API error: HTTP ${response.status}`);
-      return { dishes: shuffleDishes(meal), sample: "lookup-failed" };
+      return { dishes: shuffleDishes(meal), sample: response.status === 429 ? "busy" : "lookup-failed" };
     }
 
     const data = await response.json();
-    // Only places open for the meal: no breakfast spot that closes at 2 pm in
-    // a dinner room, no dinner-only place at breakfast.
-    const places = (data.places || []).filter(
-      (p: {
-        id?: string;
-        displayName?: { text?: string };
-        regularOpeningHours?: { periods?: OpeningPeriod[] };
-      }) =>
-        (!when || openAt(p.regularOpeningHours?.periods, when)) &&
-        !(exclude && p.id && exclude.has(p.id)) &&
-        !exclude?.has((p.displayName?.text || "").trim().toLowerCase())
+    // One chain per deck is a presentation choice. Keep all candidates
+    // until one actually has a dish, then use only that location's details.
+    const candidates = (data.places ?? []).filter((place: {
+      id?: string; displayName?: { text?: string };
+    }) => {
+      const name = place.displayName?.text?.trim().toLowerCase();
+      return name && place.id && !exclude?.has(place.id) && !exclude?.has(name);
+    });
+    const places = candidates.filter((p: { regularOpeningHours?: { periods?: OpeningPeriod[] } }) =>
+      !when || openAt(p.regularOpeningHours?.periods, when)
     );
-
-    if (places.length === 0) {
-      console.warn("No restaurants found, using fallback dishes");
-      return { dishes: shuffleDishes(meal), sample: "no-restaurants" };
+    if (!places.length) {
+      return { dishes: shuffleDishes(meal), sample: candidates.length ? "closed" : "no-restaurants" };
     }
 
     const dishes: Dish[] = [];
-    // Use only photos that users can open at their individual Google Maps
-    // source. A restaurant can still supply cards when none has such a link.
-    const placePhotos = new Map<number, Pick<Dish, "image" | "photoAuthors" | "placePhotoCredit">>();
-    await Promise.all(
-      places.map(
-        async (
-          place: {
-            photos?: {
-              name: string;
-              widthPx?: number;
-              heightPx?: number;
-              googleMapsUri?: string;
-              authorAttributions?: PlacePhotoAuthor[];
-            }[];
-          },
-          pi: number
-        ) => {
-          if (!place.photos?.length) return;
-          const eligible = place.photos.filter((p) => Boolean(safeGoogleMapsUrl(p.googleMapsUri)));
-          if (!eligible.length) {
-            placePhotos.set(pi, { image: "" });
-            return;
-          }
-          const photo = eligible[pickPhotoIndex(eligible)];
-          const url = await resolvePhotoUrl(photo.name);
-          if (!url) return;
-          const safePhotoMapsUri = safeGoogleMapsUrl(photo.googleMapsUri);
-          const authors = sanitizePhotoAuthors(photo.authorAttributions);
-          placePhotos.set(pi, {
-            image: url,
-            photoAuthors: authors.map((author) => author.displayName),
-            placePhotoCredit: { googleMapsUri: safePhotoMapsUri, authors },
-          });
-        }
-      )
-    );
-
-    // Two locations of one chain (two Chick-fil-As nearby) would put the
-    // same dishes in the deck twice, and matching is by restaurant name
-    // anyway, so keep one per name: the first (most popular) that has a
-    // usable photo. Done after photos resolve so a location without one
-    // doesn't knock the chain out entirely.
-    const seenNames = new Set<string>();
-    for (let pi = 0; pi < places.length; pi++) {
-      if (!placePhotos.has(pi)) continue;
-      const key = (places[pi].displayName?.text || "").trim().toLowerCase();
-      if (!key) continue;
-      if (seenNames.has(key)) placePhotos.delete(pi);
-      else seenNames.add(key);
+    const first = new Map<string, number>();
+    const nameAt = (i: number): string => places[i].displayName.text.trim().toLowerCase();
+    for (let i = 0; i < places.length; i++) {
+      if (!first.has(nameAt(i))) first.set(nameAt(i), i);
     }
+    // Keep the previous quota ceiling. Grounding is specific to the first
+    // location and must never be copied across addresses.
+    const indices = [...first.values()];
 
     // Ask Gemini (grounded in Google Maps) for real popular dishes at every
     // place that will produce cards, in parallel. Places it can't answer for
     // fall back to cuisine-based suggestions below.
     const grounded = new Map<number, GroundedMenu>();
     await Promise.all(
-      [...placePhotos.keys()].map(async (pi) => {
+      indices.map(async (pi) => {
         const place = places[pi];
         const menu = await fetchPopularDishes(
           {
@@ -379,7 +268,7 @@ export async function fetchNearbyRestaurants(
       })
     );
     if (grounded.size > 0) {
-      console.log(`Grounded dishes for ${grounded.size}/${placePhotos.size} places`);
+      console.log(`Grounded dishes for ${grounded.size}/${places.length} places`);
     }
 
     // Real menu items for chains, only where grounding found nothing and
@@ -387,49 +276,38 @@ export async function fetchNearbyRestaurants(
     // of the big chains first, then spoonacular for the rest (lookups cost
     // quota points). A chain with nothing for this meal gets [] and no cards.
     const chainMenus = new Map<
-      number,
+      string,
       (ChainDish & { source: "curated" | "spoonacular" })[]
     >();
     await Promise.all(
-      [...placePhotos.keys()]
+      indices
         .filter((pi) => !grounded.has(pi) && isUsAddress(places[pi].formattedAddress))
         .map(async (pi) => {
           const name = places[pi].displayName?.text || "";
-          const curated = curatedChainDishes(name, meal);
-          if (curated) {
-            chainMenus.set(
-              pi,
-              curated.map((c) => ({
-                name: c.name,
-                breakfast: !!c.breakfast,
-                image: null,
-                source: "curated",
-              }))
-            );
-            return;
-          }
-          const items = await fetchChainDishes(name, meal);
-          if (items) chainMenus.set(pi, items.map((i) => ({ ...i, source: "spoonacular" })));
+          const items = curatedMenu(name, meal) ??
+            (await fetchChainDishes(name, meal))?.map(item => ({ ...item, source: "spoonacular" as const }));
+          if (items) chainMenus.set(nameAt(pi), items);
         })
     );
     if (chainMenusEnabled()) {
-      console.log(`Chain menu items for ${chainMenus.size}/${placePhotos.size} places`);
+      console.log(`Chain menu items for ${chainMenus.size}/${places.length} places`);
     }
 
     // Suggested dishes already given to a place in this room: several
     // "American" places would otherwise all get Mac & Cheese with the same
     // example photo.
     const usedSuggestions = new Set<string>();
+    const shown = new Set<string>();
 
     for (let pi = 0; pi < places.length; pi++) {
       const place = places[pi];
-      const ownPhoto = placePhotos.get(pi);
-      if (!ownPhoto) continue;
+      const name = nameAt(pi);
+      if (shown.has(name)) continue;
 
       const types = place.types || [];
       const cuisine = place.primaryTypeDisplayName?.text || extractCuisine(types);
       const price = PRICE_MAP[place.priceLevel] || "$$";
-      const restaurantName = place.displayName?.text || "Unknown";
+      const restaurantName = place.displayName.text.trim();
       const rating = place.rating || 0;
       const address = place.formattedAddress || "";
 
@@ -448,53 +326,47 @@ export async function fetchNearbyRestaurants(
       };
 
       const menu = grounded.get(pi);
-      const chainItems = menu ? undefined : chainMenus.get(pi);
+      const chainItems = menu || !isUsAddress(address) ? undefined
+        : chainMenus.get(name) ?? curatedMenu(restaurantName, meal);
 
       if (chainItems) {
-        // Real dishes from this chain's menu, with spoonacular's photo of
-        // the item when it has a sharp one, else the place's own photo,
-        // labeled as such. Never a generic example photo: everyone knows
-        // what a Big Mac looks like, and a stock cheeseburger isn't it.
+        // An empty list means the chain has no items for this meal.
+        if (chainItems.length) shown.add(name);
         chainItems.forEach((item, di) => {
-          dishes.push({
+          const dish = {
             ...shared,
             id: `${place.id}_${di}`,
             name: item.name,
             description: "",
-            ...(item.image ? { image: item.image } : ownPhoto),
             menuSource: item.source,
-          });
+          };
+          dishes.push(item.image ? { ...dish, image: item.image } : withMenuArtwork(dish));
         });
         continue;
       }
 
       const suggestions = menu ? null : suggestedDishesFor(types, cuisine, meal);
-
-      // No dish to show (fast food we have no menu for, a cuisine with no
-      // suggestions, nothing for this meal): leave the place out rather
-      // than show a card with no dish on it.
       if (!menu && !suggestions) continue;
 
       const selectedDishes = menu ? menu.dishes : pickSuggestions(suggestions!, usedSuggestions);
-
-      selectedDishes.forEach((dish, di) => {
-        // A suggested dish shows an example photo of that dish; anything
-        // else (or a dish with no example photo) shows the place's own.
-        const example = menu ? undefined : examplePhotoFor(dish.name);
-        dishes.push({
+      if (selectedDishes.length) shown.add(name);
+      selectedDishes.forEach((item, di) => {
+        // Licensed examples belong only to explicitly labeled suggestions.
+        const example = menu ? undefined : examplePhotoFor(item.name);
+        const dish = {
           ...shared,
           id: `${place.id}_${di}`,
-          name: dish.name,
-          description: dish.desc || `Popular at ${restaurantName}`,
-          ...(example ? exampleImage(example) : ownPhoto),
+          name: item.name,
+          description: item.desc || `Popular at ${restaurantName}`,
           suggested: !menu,
           groundedSources: menu?.sources,
-        });
+        };
+        dishes.push(example ? { ...dish, ...exampleImage(example) } : withMenuArtwork(dish));
       });
     }
 
     if (dishes.length === 0) {
-      return { dishes: shuffleDishes(meal), sample: "no-restaurants" };
+      return { dishes: shuffleDishes(meal), sample: "no-menu" };
     }
 
     // Each place's dishes together; the room deals them in its deck's order.

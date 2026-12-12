@@ -1,8 +1,9 @@
 # Google Play listing (Android)
 
-Package `com.seandm.forkit`. Paste into Play Console → Grow users → Store
-presence → Main store listing, and the declarations under Policy → App
-content. Character counts are in brackets; run
+**Local 1.0.9 DRAFT.** Package `com.seandm.forkit`. Hold offline until
+the approved version is available to the intended audience. The main listing
+is shared across tracks. Keep 1.0.8 media and copy intact.
+Character counts are in brackets. Run
 `node store/check-lengths.js --fix` after edits.
 
 ## Main store listing
@@ -13,36 +14,41 @@ content. Character counts are in brackets; run
 ForkIt: Swipe to Decide
 ```
 
-**Short description** [80 / 80]
+**Short description** [75 / 80]
 
 ```
-Swipe on recipes or nearby restaurants. Invite friends to the deck you're using.
+Vote on your recipes or nearby restaurants with friends. No sign-in needed.
 ```
 
-**Full description** [2136 / 4000]
+**Full description** [2112 / 4000]
 
 Play's metadata policy frowns on all-caps text, so this is the App Store
 text with sentence-case headings.
 
 ```
-Can't agree on where to eat or what to cook? Open ForkIt and swipe on a recipe. See something you'd make tonight? Swipe right. Swipe left to pass, or tap Undo to bring the last card back. You can browse on your own and invite someone when you're ready.
+Can't agree on dinner? Swipe right on recipes or nearby restaurants you'd try. Swipe left to pass. Tap Undo if you change your mind. Start on your own and invite someone when you're ready. No sign-in required.
 
 Cook in
-Tap View recipe on any card to read the steps before you decide. Adjust the servings, check off ingredients you already have, and share the shopping list. Open Your likes to revisit your picks for this round. You can explore recipes without sharing your location.
+Tap View recipe to check ingredients and steps before you vote. Change the servings, check off what you have and share the shopping list. Save a favorite to My Recipes without voting for it.
+
+Your regulars
+Choose the three meals your crew likes to cook or make a collection for next week. Add a recipe by name, type or paste the details, or preview a supported recipe link. Review the text before saving. Your library stays on this device. If you choose to share personal recipes, anyone with the room code can join the open vote and read the ones you picked.
 
 Dine out
-Tap Dine Out for restaurants near you. Choose breakfast, lunch or dinner, set the distance, and browse by place or by dish. Tap the sides of a restaurant card to see more of its dishes. ForkIt checks opening hours when available and labels suggested dishes and sample places.
+Choose breakfast, lunch or dinner and set a distance. Browse by restaurant or dish. Tap the sides of a restaurant card to see other options. ForkIt checks opening hours when available and labels suggestions, illustrations and sample places. Stick with Cook In if you prefer to skip location.
 
-Invite when you're ready
-Open Friends to send a link or share a six-character room code. Your friend gets the same deck, and the likes and passes you've already made count. Each person gets a fun food alias you can reroll anytime. See how far everyone has swiped while each person's votes stay private.
+Invite your group
+Open Friends to share a link or six-character code. Your earlier votes count. A friend can open the app or choose Swipe in browser from the invitation page. Everyone gets the same choices and a food alias. You can see who has voted without seeing their picks.
 
-When it's a match
-At least two people and more than half the group must agree. For Cook In, that's the same recipe. For Dine Out, you can like the pad thai and your friend can like the curry at the same restaurant. A dinner bell and a burst of confetti celebrate your pick. If everyone finishes without a match, deal another round. Turn on notifications after you vote in a shared room to hear when the group decides.
+How a match works
+At least two people and more than half the group must agree. Expecting four? Set Group size to four before inviting. It takes three likes, even if only two people have joined so far. If more people join, everyone counts.
 
-After you match
-Match on a real restaurant and ForkIt helps you get there. Tap Directions to open the route in Google Maps, or Order delivery to search DoorDash or Uber Eats for it. Open its Google Maps page for the menu and reservations where the restaurant offers them, or call or visit its website when those are listed. A Cook In match opens the recipe and your shopping list.
+For Cook In, agree on one recipe. For Dine Out, like the same restaurant, even if one person picks pad thai and another picks curry. Listen for the bell and watch for confetti. No match? Deal another round.
 
-An optional tour points out the controls on your swipe screen. Try a swipe and watch the card edge turn green for a like or red for a pass. Close it with the X at any time, or replay it from Friends under How it works.
+Time to eat
+A recipe match opens your pick and any instructions it includes. For a real restaurant, get directions, search for delivery or open its Google Maps listing. Call or visit its website when available.
+
+Want a practice round? Open Friends and tap How it works. Practice leaves your votes alone.
 ```
 
 **App category:** Food & Drink
@@ -87,5 +93,5 @@ An optional tour points out the controls on your swipe screen. Try a swipe and w
 - **Release notes** for the testing track (500 chars each language):
 
   ```
-  Version 1.0.8 replaces typed display names with random preset food aliases (rerollable in Friends), moves room reconnect credentials into Keystore with backups disabled, retries offline Leave group requests automatically when back online, and improves Teriyaki Salmon Bowl photos and link safety.
+  Save recipes and choose a collection for tonight. Invite friends to vote in the app or in a browser. Set Group size before inviting so two early votes won't decide for four. Switch between Cook In and Dine Out with a slide, try the optional practice round in Friends and enjoy larger text and controls on tablets.
   ```

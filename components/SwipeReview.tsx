@@ -1,7 +1,9 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/Reading";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { PlaceDetailsAttribution } from "./PlacesAttribution";
+import { GroundedSource } from "./GroundedSource";
+import { PlacesAttribution } from "./PlacesAttribution";
 import Colors from "@/constants/colors";
 import type { ReviewedSwipe } from "@/lib/swipe-review";
 
@@ -59,7 +61,8 @@ function Section({
                   {atRestaurant ? dish.restaurant : dish.cuisine}
                 </Text>
               </View>
-              <PlaceDetailsAttribution dish={dish} />
+              <GroundedSource dish={dish} />
+              <PlacesAttribution dish={dish} photoShown={false} />
             </View>
           );
         })

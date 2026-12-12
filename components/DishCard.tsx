@@ -1,5 +1,6 @@
 import React, { useEffect, useImperativeHandle, useRef, useState } from "react";
-import { View, Text, StyleSheet, Pressable, type GestureResponderEvent } from "react-native";
+import { View, StyleSheet, Pressable, useWindowDimensions, type GestureResponderEvent } from "react-native";
+import { SwipeTextLimit, Text, useTabletLayout } from "@/components/Reading";
 import { GestureDetector } from "react-native-gesture-handler";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
@@ -14,6 +15,8 @@ import type { SwipeVote } from "@/lib/swipe-review";
 import { PlacesAttribution } from "@/components/PlacesAttribution";
 import { SuggestedDishLabel } from "@/components/SuggestedDishLabel";
 import { GroundedSource } from "@/components/GroundedSource";
+import { useDishImage } from "@/components/DishImage";
+import { dishPhoto } from "@/lib/dish-images";
 import { resolveImageUrl } from "@/lib/query-client";
 
 import { useDishCardMotion } from "./useDishCardMotion";
@@ -31,7 +34,7 @@ export function DishCard({
   onSwipe,
   onSwipeEnd,
   onGrab,
-  onViewRecipe,
+  onViewDetails,
   recipeDisabled = false,
   isTop,
   reveal,
@@ -46,17 +49,28 @@ export function DishCard({
   onSwipe?: (vote: SwipeVote, dish: Dish) => boolean;
   onSwipeEnd?: (dishes: Dish[]) => void;
   onGrab?: () => void;
-  onViewRecipe?: (dish: Dish) => void;
+  onViewDetails?: (dish: Dish) => void;
   recipeDisabled?: boolean;
   isTop: boolean;
   reveal: SharedValue<number>;
   // Show the "tap the sides" hint (until the first flip).
   showHint?: boolean;
 }) {
+  const tablet = useTabletLayout();
   const dish = dishes[index] ?? dishes[0];
+  const { image, photoShown, description } = useDishImage(dish);
   const count = dishes.length;
   const surface = useRef<React.ComponentRef<typeof View>>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const { fontScale } = useWindowDimensions();
+  // Keep the name and source visible on short cards. Full details are
+  // always available in a scrolling sheet at the user's reading size.
+  const short = size.height > 0 && size.height < (tablet ? 530 : 420);
+  const summary = fontScale > 1.4 && (short || !tablet);
+  const dining = dish.mode === "dine-out";
+  // Leave room for a full word in the wide Poppins headline. Allow a
+  // third line for longer recipe titles when they're the card's focus.
+  const titleScale = Math.min(short ? 1.45 : 1.95, Math.max(1.2, size.width / (tablet ? 276 : 214)));
   const { pan, cardStyle, likeStyle, passStyle, outlineStyle, swipe, nudge } = useDishCardMotion(
     size.width, size.height, isTop, reveal,
     direction => onSwipe?.(direction, dish) ?? false,
@@ -80,37 +94,31 @@ export function DishCard({
   useEffect(() => {
     if (!isTop) return;
     dishes.slice(1).forEach((d) => {
-      if (d.image && !d.photoAuthors && !d.placePhotoCredit && d.menuSource !== "spoonacular") {
-        Image.prefetch(resolveImageUrl(d.image), "disk").catch(() => {});
+      const photo = dishPhoto(d);
+      if (photo && d.menuSource !== "spoonacular") {
+        Image.prefetch(resolveImageUrl(photo), "disk").catch(() => {});
       }
     });
   }, [isTop, dishes]);
+
+  function stepDish(delta: number) {
+    if (!onIndexChange) return;
+    onIndexChange((index + delta + count) % count);
+    void Haptics.selectionAsync();
+  }
 
   function flipDish({ nativeEvent }: GestureResponderEvent) {
     if (!onIndexChange) return;
     const x = nativeEvent.pageX;
     surface.current?.measureInWindow((left, _top, cardWidth) => {
       if (!surface.current || !cardWidth) return;
-      const step = x < left + cardWidth / 2 ? -1 : 1;
-      onIndexChange((index + step + count) % count);
-      void Haptics.selectionAsync();
+      stepDish(x < left + cardWidth / 2 ? -1 : 1);
     });
   }
 
   const content = (
-    <>
-      {dish.image ? (
-        <Image
-          source={{ uri: resolveImageUrl(dish.image) }}
-          style={styles.cardImage}
-          contentFit="cover"
-          cachePolicy={dish.photoAuthors || dish.placePhotoCredit ? "none" : "disk"}
-        />
-      ) : (
-        <View style={[styles.cardImage, styles.noPhoto]}>
-          <Ionicons name="restaurant-outline" size={58} color={Colors.disabled} />
-        </View>
-      )}
+    <SwipeTextLimit value={short ? 1.35 : tablet ? 1.8 : 1.5}>
+      {image}
       {count > 1 && (
         <View style={styles.dishPager} pointerEvents="none">
           <View style={styles.dishSegments}>
@@ -122,27 +130,15 @@ export function DishCard({
             ))}
           </View>
           <View style={styles.dishCountChip}>
-            <Ionicons name="restaurant-outline" size={12} color="#fff" />
-            <Text style={styles.dishCountText}>
+            <Ionicons name="restaurant-outline" size={tablet ? 16 : 12} color="#fff" />
+            <Text style={styles.dishCountText} accessibilityLiveRegion="polite">
               {index + 1} of {count} dishes here
             </Text>
           </View>
         </View>
       )}
-      {/* Tap targets are the card's halves; these
-          only show where to tap. */}
-      {count > 1 && (
-        <>
-          <View style={[styles.dishArrow, styles.dishArrowLeft]} pointerEvents="none">
-            <Ionicons name="chevron-back" size={22} color="#fff" />
-          </View>
-          <View style={[styles.dishArrow, styles.dishArrowRight]} pointerEvents="none">
-            <Ionicons name="chevron-forward" size={22} color="#fff" />
-          </View>
-        </>
-      )}
-      {count > 1 && showHint && (
-        <View style={styles.dishHintWrap} pointerEvents="none">
+      {count > 1 && showHint && !summary && (
+        <View style={[styles.dishHintWrap, tablet && styles.tabletHint]} pointerEvents="none">
           <Animated.View style={[styles.dishHint, hintStyle]}>
             <Ionicons name="hand-left-outline" size={16} color={Colors.onAccent} />
             <Text style={styles.dishHintText} numberOfLines={1}>
@@ -151,13 +147,13 @@ export function DishCard({
           </Animated.View>
         </View>
       )}
-      {/* Dark enough under the text block that the Google Maps / photo
-          attribution stays legible on bright photos (Places policy). */}
-      <LinearGradient
-        colors={["transparent", "rgba(0,0,0,0.6)", "rgba(0,0,0,0.92)"]}
-        locations={[0, 0.35, 1]}
-        style={styles.cardGradient}
-      />
+      {photoShown && (
+        <LinearGradient
+          colors={["transparent", "rgba(0,0,0,0.6)", "rgba(0,0,0,0.92)"]}
+          locations={[0, 0.35, 1]}
+          style={styles.cardGradient}
+        />
+      )}
 
       <Animated.View style={[styles.likeStamp, likeStyle]}>
         <Ionicons name="heart" size={28} color={Colors.green} />
@@ -171,40 +167,49 @@ export function DishCard({
 
       {/* Reading order: where (restaurant), what (dish), what it is, then
           the details. Cook-in recipes have no restaurant, so the dish leads. */}
-      <View style={styles.cardContent}>
+      <View style={[styles.cardContent, tablet && styles.tabletContent]}>
+        {/* Anchor the shading to the actual text height, including wrapped titles. */}
+        {!photoShown && (
+          <LinearGradient
+            pointerEvents="none"
+            colors={["transparent", "rgba(0,0,0,0.62)", "rgba(0,0,0,0.82)", "rgba(0,0,0,0.95)"]}
+            locations={[0, 0.33, 0.62, 1]}
+            style={styles.artGradient}
+          />
+        )}
         {dish.mode === "cook-in" ? (
-          <Text style={styles.dishName} numberOfLines={2}>{dish.name}</Text>
+          <Text style={styles.dishName} maxFontSizeMultiplier={titleScale} numberOfLines={summary ? 3 : 2} adjustsFontSizeToFit={summary} minimumFontScale={0.85}>{dish.name}</Text>
         ) : (
           <>
             <View style={styles.restaurantRow}>
               <Ionicons name="restaurant" size={15} color={Colors.accent} />
               <Text style={styles.restaurantName} numberOfLines={1}>{dish.restaurant}</Text>
             </View>
-            <Text style={styles.dishName} numberOfLines={2}>{dish.name}</Text>
-            <SuggestedDishLabel dish={dish} />
+            <Text style={styles.dishName} maxFontSizeMultiplier={titleScale} numberOfLines={2} adjustsFontSizeToFit={summary} minimumFontScale={0.85}>{dish.name}</Text>
+            <SuggestedDishLabel dish={dish} photoShown={photoShown} />
           </>
         )}
-        {!!dish.description && (
-          <Text style={styles.dishDesc} numberOfLines={2}>{dish.description}</Text>
+        {!!description && !summary && (
+          <Text style={styles.dishDesc} numberOfLines={2}>{description}</Text>
         )}
         <GroundedSource dish={dish} />
         {dish.mode === "cook-in" ? (
-          <View style={styles.recipeMeta}>
+          (!summary || (!short && size.height >= 460)) && <View style={styles.recipeMeta}>
             {!!dish.cookTime && (
               <View style={styles.recipeMetaChip}>
-                <Ionicons name="time-outline" size={12} color={Colors.accentGold} />
+                <Ionicons name="time-outline" size={tablet ? 16 : 12} color={Colors.accentGold} />
                 <Text style={styles.recipeMetaText}>{dish.cookTime}</Text>
               </View>
             )}
             {!!dish.servings && (
               <View style={styles.recipeMetaChip}>
-                <Ionicons name="people-outline" size={12} color={Colors.accentGold} />
+                <Ionicons name="people-outline" size={tablet ? 16 : 12} color={Colors.accentGold} />
                 <Text style={styles.recipeMetaText}>{dish.servings} servings</Text>
               </View>
             )}
             {!!dish.difficulty && (
               <View style={styles.recipeMetaChip}>
-                <Ionicons name="speedometer-outline" size={12} color={Colors.accentGold} />
+                <Ionicons name="speedometer-outline" size={tablet ? 16 : 12} color={Colors.accentGold} />
                 <Text style={styles.recipeMetaText}>{dish.difficulty}</Text>
               </View>
             )}
@@ -217,12 +222,14 @@ export function DishCard({
             </View>
           )
         )}
-        <View style={styles.metaRow}>
+        {!summary && <View style={styles.metaRow}>
           <Text style={styles.metaText}>{dish.cuisine}</Text>
-          <Text style={styles.metaDot}>·</Text>
-          <Text style={[styles.metaText, styles.metaPrice]}>
-            {dish.mode === "cook-in" ? `~${dish.price}/serving` : dish.price}
-          </Text>
+          {!!dish.price && <>
+            <Text style={styles.metaDot}>·</Text>
+            <Text style={[styles.metaText, styles.metaPrice]}>
+              {dish.mode === "cook-in" ? `~${dish.price}/serving` : dish.price}
+            </Text>
+          </>}
           {!!dish.rating && dish.rating > 0 && (
             <>
               <Text style={styles.metaDot}>·</Text>
@@ -233,15 +240,15 @@ export function DishCard({
               </Text>
             </>
           )}
-        </View>
-        <PlacesAttribution dish={dish} />
+        </View>}
+        <PlacesAttribution dish={dish} photoShown={photoShown} />
       </View>
-      {onViewRecipe && (
-        <Pressable style={styles.recipe} accessibilityRole="button" disabled={recipeDisabled} onPress={() => onViewRecipe(dish)}>
-          <Text style={styles.recipeText}>View recipe</Text>
+      {onViewDetails && (!dining || summary) && (
+        <Pressable style={[styles.recipe, tablet && styles.tabletRecipe, dining && count > 1 && styles.dishDetails]} accessibilityRole="button" disabled={recipeDisabled} onPress={() => onViewDetails(dish)}>
+          <Text style={styles.recipeText}>{dining ? "Details" : "View recipe"}</Text>
         </Pressable>
       )}
-    </>
+    </SwipeTextLimit>
   );
 
   return (
@@ -264,6 +271,14 @@ export function DishCard({
         ) : (
           <View style={styles.face}>{content}</View>
         )}
+        {count > 1 && isTop && onIndexChange && ([-1, 1] as const).map(delta => (
+          <Pressable key={delta} accessibilityRole="button" accessibilityLabel={delta < 0 ? "Previous dish" : "Next dish"}
+            accessibilityHint={`${dish.name}, ${index + 1} of ${count} at ${dish.restaurant}`}
+            hitSlop={6} onPress={() => stepDish(delta)}
+            style={[styles.dishArrow, tablet && styles.tabletArrow, delta < 0 ? styles.dishArrowLeft : styles.dishArrowRight]}>
+            <Ionicons name={delta < 0 ? "chevron-back" : "chevron-forward"} size={tablet ? 28 : 22} color="#fff" />
+          </Pressable>
+        ))}
         {isTop && <Animated.View testID="swipe-vote-outline" pointerEvents="none" aria-hidden style={[styles.voteOutline, outlineStyle]} />}
       </Animated.View>
     </GestureDetector>
@@ -285,17 +300,16 @@ const styles = StyleSheet.create({
   },
   face: { flex: 1, borderRadius: 24, overflow: "hidden" },
   voteOutline: { ...StyleSheet.absoluteFill, borderRadius: 24, borderWidth: 4 },
-  cardImage: {
-    width: "100%",
-    height: "100%",
-    position: "absolute",
-  },
   recipe: {
     position: "absolute", top: 10, right: 10, borderRadius: 20, minHeight: 44,
     paddingHorizontal: 14, backgroundColor: "rgba(0,0,0,0.74)", justifyContent: "center",
   },
+  dishDetails: { top: 21 },
+  tabletContent: { padding: 28, gap: 10 },
+  tabletRecipe: { top: 16, right: 16, minHeight: 52, paddingHorizontal: 18, borderRadius: 26 },
+  tabletArrow: { width: 48, height: 48, borderRadius: 24 },
+  tabletHint: { height: 48, left: 64, right: 64 },
   recipeText: { color: Colors.text, fontFamily: "Poppins_600SemiBold", fontSize: 13 },
-  noPhoto: { alignItems: "center", paddingTop: 80 },
   dishPager: {
     position: "absolute",
     top: 10,
@@ -371,6 +385,7 @@ const styles = StyleSheet.create({
     fontFamily: "Poppins_600SemiBold",
     color: Colors.onAccent,
   },
+  artGradient: { ...StyleSheet.absoluteFill, top: -84 },
   cardGradient: {
     position: "absolute",
     left: 0,

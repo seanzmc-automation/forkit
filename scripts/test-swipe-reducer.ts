@@ -10,7 +10,7 @@ import {
   createSwipeRoomState,
   groupCards,
   guestDeck,
-  matchVoteSave,
+  matchReview,
   reduceSwipeRoom,
   remainingCards,
   takePendingVoteSave,
@@ -51,6 +51,15 @@ const p3d1 = makeDish({ id: "p3-d1", name: "Ramen", restaurant: "Noodle Bar", pl
 
 const c1 = makeDish({ id: "c1", name: "Pasta", restaurant: "Home Kitchen", mode: "cook-in" });
 const c2 = makeDish({ id: "c2", name: "Tacos", restaurant: "Home Kitchen", mode: "cook-in" });
+
+it("clears personal content instead of creating a guest-owned deck on expiry", () => {
+  const dish = { ...c1, notes: { ingredients: ["Private"], steps: [] } };
+  const before = createSwipeRoomState({ ...guestDeck("ABC123"), dishes: [dish], history: [{ dish, vote: "like" }] });
+  const { state } = reduceSwipeRoom(before, { type: "ws_message", message: { type: "error", message: "Session not found" } });
+  assert.equal(state.lost, true);
+  assert.equal(state.pendingSave, false);
+  assert.doesNotMatch(JSON.stringify(state), /Private/);
+});
 
 describe("reduceSwipeRoom: joined, game_started, new_round, round_loading", () => {
   it("populates guest state on fresh join, clears lost/loadingRound, sets pendingSave, and ignores mismatched codes", () => {
@@ -474,7 +483,7 @@ describe("reconnect during tutorial", () => {
   });
 });
 
-describe("N6: early votes before userId resolves and match save guard", () => {
+describe("N6: early votes before userId resolves and match review guard", () => {
   it("defers persistence while userId is empty, flushes once resolved, and stays idempotent", () => {
     let state = reduceSwipeRoom(createSwipeRoomState(guestDeck("ABC123")), {
       type: "ws_message",
@@ -512,6 +521,43 @@ describe("N6: early votes before userId resolves and match save guard", () => {
     const secondFlush = takePendingVoteSave(flushed.state, "u1");
     assert.equal(secondFlush.save, null);
     assert.equal(secondFlush.state, flushed.state);
+  });
+
+  it("keeps a saved group size with its local deck until the server takes over", () => {
+    const local = createSwipeRoomState({
+      mode: "cook-in", dishes: [c1, c2], history: [], dishIndex: 0, shared: false, round: 1,
+    });
+    const planned = reduceSwipeRoom(local, { type: "plan_group", count: 4 }).state;
+    const voted = reduceSwipeRoom(planned, { type: "vote", direction: "like", dish: c1 }).state;
+    assert.equal(voted.deck.plannedCount, 4);
+    assert.equal(reduceSwipeRoom(voted, { type: "plan_group", count: null }).state.deck.plannedCount, undefined);
+    assert.equal(reduceSwipeRoom(voted, { type: "switch_deck", deck: local.deck }).state.deck.plannedCount, undefined);
+
+    const session = makeSession({ mode: "cook-in", expectedCount: 4 });
+    const shared = reduceSwipeRoom(voted, {
+      type: "share_room", room: { code: session.code, dishes: [c1, c2], session },
+    }).state;
+    assert.equal(shared.deck.plannedCount, undefined);
+    assert.equal(shared.deck.session?.expectedCount, 4);
+    assert.equal(reduceSwipeRoom(shared, { type: "plan_group", count: 2 }).changed, false);
+  });
+
+  it("replays the latest solo shortlist votes in the new room's first round", () => {
+    const local = createSwipeRoomState({
+      mode: "cook-in", dishes: [c2, c1], history: [{ dish: c2, vote: "like" }],
+      dishIndex: 0, shared: false, shortlist: true, round: 3,
+    });
+    const session = makeSession({ mode: "cook-in", shortlist: true, round: 1 });
+    const room = { code: session.code, dishes: local.deck.dishes, session };
+    const shared = reduceSwipeRoom(local, { type: "share_room", room }).state;
+    const sent = choices(shared.deck);
+    assert.deepEqual(sent, { round: 1, swipes: { c2: "like" } });
+    assert.equal(takePendingVoteSave(shared, "u1").save?.round, 1);
+    const joined = reduceSwipeRoom(shared, {
+      type: "ws_message", message: { type: "joined", session, dishes: room.dishes, isHost: true }, sent,
+    }).state;
+    assert.deepEqual(joined.deck.history, local.deck.history);
+    assert.deepEqual(remainingCards(joined.deck), [[c1]]);
   });
 
   it("preserves local Cook In votes across share_room until userId resolves", () => {
@@ -557,7 +603,7 @@ describe("N6: early votes before userId resolves and match save guard", () => {
     assert.equal(result.state, guest);
   });
 
-  it("guards matchVoteSave against empty userId or empty dishes", () => {
+  it("shows swipe history only for an identified voter with a loaded deck", () => {
     const deck: DeckState = {
       mode: "cook-in",
       code: "COOK22",
@@ -567,15 +613,10 @@ describe("N6: early votes before userId resolves and match save guard", () => {
       dishes: [c1, c2],
       history: [{ dish: c1, vote: "like" }],
     };
-    assert.equal(matchVoteSave(deck, ""), null);
-    assert.equal(matchVoteSave({ ...deck, dishes: [] }, "u1"), null);
-    assert.equal(matchVoteSave({ ...deck, code: undefined }, "u1"), null);
-    assert.deepEqual(matchVoteSave(deck, "u1"), {
-      code: "COOK22",
-      userId: "u1",
-      round: 1,
-      history: [{ dish: c1, vote: "like" }],
-    });
+    assert.equal(matchReview(deck, ""), undefined);
+    assert.equal(matchReview({ ...deck, dishes: [] }, "u1"), undefined);
+    assert.equal(matchReview({ ...deck, code: undefined }, "u1"), undefined);
+    assert.equal(matchReview(deck, "u1"), deck.history);
   });
 });
 

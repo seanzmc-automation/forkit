@@ -1,5 +1,14 @@
 # Release, deploy and testers
 
+## Browser guests and invite pages
+
+The repository can build a same-origin browser guest alongside the room server. CI builds and checks it locally. Activation is a separate hosting change and needs a quiet window as a server restart clears rooms.
+
+1. After approval, use `npm run server:build && node scripts/build-guest.mjs` on the room service, first on staging. Keep one replica. The public website service needs no guest build. Existing app links and `/get` keep their current hosts.
+2. Verify that `dist/guest` is present in the running image. Follow a staging invitation in a new browser, check both devices agree on the deck, refresh, vote and open a result. Verify installed apps still receive universal links. The link page falls back to app and download options without a guest export.
+3. Ship guest changes with a planned room server rollout. The existing watch list deliberately skips client-only edits. Rebuild the guest when its app revision changes and record the served revision, or explicitly widen those watches and the paired sync and deploy checks after reviewing room loss.
+4. To roll back, restore the prior server image and build command. Verify native entry and manual code entry, then the public site. No browser votes or rooms survive a server restart.
+
 How code reaches the server, the stores and testers. Rules every change must follow are in [CLAUDE.md](../CLAUDE.md).
 
 ## Keeping every part current
@@ -35,12 +44,12 @@ A store release starts with one PR. Merge, tagging, uploads and submissions requ
 1. On a task branch, run `node scripts/release-prep.mjs <next-version>` with a higher semantic version. It archives the outgoing release notes in `CHANGELOG.md`, sets both versions in `app.json`, renames the version section of `store/app-store.md` and lists commits since the last bump excluding subjects with `[skip eas]`.
 2. In the same PR, from that list, write the text users and testers see: What's New (and promotional text or keywords if they should change) in `store/app-store.md`, the TestFlight Beta App Description and What to Test, and the Play testing-track release notes in `store/google-play.md`. Retake screenshots in `store/screenshots/` if a pictured screen changed ([store/README.md](../store/README.md#screenshots)). Run `node store/check-lengths.js --fix`; CI fails if a field is over its limit.
 3. After the authorized squash merge, fetch `origin/main` and verify the release PR's merged commit and version. Set `RELEASE_SHA` to that commit and `VERSION` to its numeric version. To start production builds and submission, tag that commit explicitly with `git tag "v${VERSION:?Set VERSION first}" "${RELEASE_SHA:?Set RELEASE_SHA first}" && git push origin "refs/tags/v$VERSION"`.
-4. After iOS processing, review [the metadata and media manifest](../store.config.js). Keep all configured preview types and check any staged videos. Once authorized, `STORE_COPYRIGHT="<year> <account holder's legal name>" npx eas-cli@latest metadata:push --non-interactive` sends the configured App Store listing and media, creating the version if needed. Review details, age rating, release settings and TestFlight text remain manual.
+4. After the iOS build processes and the listing is authorized, check [the manifest](../store.config.js), version, inherited media and console-only fields in the [store handoff](../store/README.md#preview-handoff). For this draft use iOS **1.0.9** in Prepare for Submission. Keep **1.0.8** and shared fields untouched. EAS may rename an existing editable version, delete missing sets or replace previews. Only after confirming the destination, backups and exact changes, `STORE_COPYRIGHT="<year> <account holder's legal name>" npx eas-cli@latest metadata:push --non-interactive` sends the configured fields and media. There is no dry run in that command.
 5. By hand: add the build to the TestFlight group Friends, paste the TestFlight text, paste the Play release notes, select the build on the App Store version page, and submit it for App Review.
 
 ## Store listings
 
-Store listing text (App Store and Play descriptions, keywords, review notes, privacy labels, Data safety, age ratings) lives in [store/](../store/README.md). For automated listing fields, media and manual console steps, follow [the store guide](../store/README.md). If a change alters what data the app collects or where it goes, update `website/templates/privacy-policy.html` and `store/review-and-privacy.md` in the same PR.
+Store listing text (App Store and Play descriptions, keywords, review notes, privacy labels, Data safety, age ratings) lives in [store/](../store/README.md). [The store guide](../store/README.md) covers automated and manual fields. The EAS metadata configuration includes name, subtitle, categories, version text, screenshots and supported preview sets. Review Duo previews, TestFlight, privacy and other manual fields separately. Play listings span tracks. Coordinate changes with the matching build. If a change alters what data the app collects or where it goes, update `website/templates/privacy-policy.html` and `store/review-and-privacy.md` in the same PR.
 
 ## Server on Railway
 

@@ -1,7 +1,8 @@
 # App Store listing (iOS)
 
-App Store Connect app 6819387031. Paste each field into App Store Connect →
-the app → the version page (or App Information for the app-level fields).
+**Local 1.0.9 DRAFT.** App Store Connect app 6819387031. Hold all uploads.
+Use the 1.0.9 version page only after review. Keep the live 1.0.8 listing,
+promotional text and shared App Information unchanged.
 Character counts are in brackets; run `node store/check-lengths.js --fix` after edits.
 
 ## App Information (app-level)
@@ -23,52 +24,58 @@ Swipe right on dinner
 
 **Content rights:** "Does your app contain, show, or access third-party
 content?" → **Yes**, and "I have the necessary rights". The app shows
-restaurant data and photos from Google Places, under its terms and with its
-attribution shown in-app; the example dish photos are Wikimedia Commons images
-under CC licenses, credited on each card; and the Cook In and sample
-restaurant stock photos are Unsplash images under the Unsplash License (see
+restaurant data from Google Places with attribution in the app. Dine Out uses
+ForkIt artwork, including labeled AI illustrations of selected menu items.
+Example dish photos from Wikimedia Commons carry their CC credits on each card.
+The host confirms before sharing personal recipe text. Link imports exclude publisher images.
+Cook In and sample restaurant stock photos use the Unsplash License (see
 [content-rights.md](content-rights.md)). Gemini Maps grounding and spoonacular
 are off in production; if either is turned on, update this answer first.
 
 **Age rating:** see [review-and-privacy.md](review-and-privacy.md#age-rating).
 
-## Version 1.0.8
+## Version 1.0.9
 
-**Promotional text** [131 / 170] — editable any time without a new build.
+**Promotional text** [128 / 170] — editable any time without a new build.
 
 ```
-Swipe through recipes or nearby restaurants with friends. When you agree on dinner, listen for the bell and watch the confetti fly.
+Bring your own recipes or pick a nearby restaurant. Set your group size, send a link and let everyone vote, even from a browser.
 ```
 
-**Keywords** [100 / 100] — comma-separated, no spaces. Words already in the name
+**Keywords** [98 / 100] — comma-separated, no spaces. Words already in the name
 and subtitle (forkit, swipe, decide, right, dinner) are indexed already, so
 they are left out here.
 
 ```
-food,restaurant,group,friends,where to eat,what to eat,menu,dish,date night,lunch,picker,recipe,vote
+food,restaurant,group,friends,where to eat,what to eat,menu,dish,date night,lunch,recipe,vote,meal
 ```
 
-**Description** [2136 / 4000]
+**Description** [2112 / 4000]
 
 ```
-Can't agree on where to eat or what to cook? Open ForkIt and swipe on a recipe. See something you'd make tonight? Swipe right. Swipe left to pass, or tap Undo to bring the last card back. You can browse on your own and invite someone when you're ready.
+Can't agree on dinner? Swipe right on recipes or nearby restaurants you'd try. Swipe left to pass. Tap Undo if you change your mind. Start on your own and invite someone when you're ready. No sign-in required.
 
 COOK IN
-Tap View recipe on any card to read the steps before you decide. Adjust the servings, check off ingredients you already have, and share the shopping list. Open Your likes to revisit your picks for this round. You can explore recipes without sharing your location.
+Tap View recipe to check ingredients and steps before you vote. Change the servings, check off what you have and share the shopping list. Save a favorite to My Recipes without voting for it.
+
+YOUR REGULARS
+Choose the three meals your crew likes to cook or make a collection for next week. Add a recipe by name, type or paste the details, or preview a supported recipe link. Review the text before saving. Your library stays on this device. If you choose to share personal recipes, anyone with the room code can join the open vote and read the ones you picked.
 
 DINE OUT
-Tap Dine Out for restaurants near you. Choose breakfast, lunch or dinner, set the distance, and browse by place or by dish. Tap the sides of a restaurant card to see more of its dishes. ForkIt checks opening hours when available and labels suggested dishes and sample places.
+Choose breakfast, lunch or dinner and set a distance. Browse by restaurant or dish. Tap the sides of a restaurant card to see other options. ForkIt checks opening hours when available and labels suggestions, illustrations and sample places. Stick with Cook In if you prefer to skip location.
 
-INVITE WHEN YOU'RE READY
-Open Friends to send a link or share a six-character room code. Your friend gets the same deck, and the likes and passes you've already made count. Each person gets a fun food alias you can reroll anytime. See how far everyone has swiped while each person's votes stay private.
+INVITE YOUR GROUP
+Open Friends to share a link or six-character code. Your earlier votes count. A friend can open the app or choose Swipe in browser from the invitation page. Everyone gets the same choices and a food alias. You can see who has voted without seeing their picks.
 
-WHEN IT'S A MATCH
-At least two people and more than half the group must agree. For Cook In, that's the same recipe. For Dine Out, you can like the pad thai and your friend can like the curry at the same restaurant. A dinner bell and a burst of confetti celebrate your pick. If everyone finishes without a match, deal another round. Turn on notifications after you vote in a shared room to hear when the group decides.
+HOW A MATCH WORKS
+At least two people and more than half the group must agree. Expecting four? Set Group size to four before inviting. It takes three likes, even if only two people have joined so far. If more people join, everyone counts.
 
-AFTER YOU MATCH
-Match on a real restaurant and ForkIt helps you get there. Tap Directions to open the route in Google Maps, or Order delivery to search DoorDash or Uber Eats for it. Open its Google Maps page for the menu and reservations where the restaurant offers them, or call or visit its website when those are listed. A Cook In match opens the recipe and your shopping list.
+For Cook In, agree on one recipe. For Dine Out, like the same restaurant, even if one person picks pad thai and another picks curry. Listen for the bell and watch for confetti. No match? Deal another round.
 
-An optional tour points out the controls on your swipe screen. Try a swipe and watch the card edge turn green for a like or red for a pass. Close it with the X at any time, or replay it from Friends under How it works.
+TIME TO EAT
+A recipe match opens your pick and any instructions it includes. For a real restaurant, get directions, search for delivery or open its Google Maps listing. Call or visit its website when available.
+
+Want a practice round? Open Friends and tap How it works. Practice leaves your votes alone.
 ```
 
 **Support URL**
@@ -95,10 +102,14 @@ https://forkit.seanzmc.com/privacy
 2026 <legal name of the Apple developer account holder>
 ```
 
-**What's New** [268 / 4000]
+**What's New** [484 / 4000]
 
 ```
-Version 1.0.8 replaces typed display names with fun preset food aliases you can reroll anytime in Friends, moves room reconnect credentials into device-only Keychain storage, and automatically retries Leave group when you return online so match notifications stay off.
+Save recipes on this device, build a collection and swipe on just the meals you picked. Friends can join in a browser. Set your group size before inviting so the first two votes won't decide for four.
+
+The first swipe counts. For practice, open Friends and tap How it works. Cook In and Dine Out now slide with the selector.
+
+Read larger text on iPad and the open iPhone Duo. On Duo, use the side toolbar for sound, likes and your saved recipes when choosing what to cook on your own.
 ```
 
 ## TestFlight (external testing)
@@ -106,12 +117,17 @@ Version 1.0.8 replaces typed display names with fun preset food aliases you can 
 **Beta App Description**
 
 ```
-Swipe on recipes or nearby restaurants with friends. Version 1.0.8 adds preset food aliases with New alias reroll, device-only Keychain credential protection, automatic offline Leave group syncing, and link/startup reliability fixes.
+Pick dinner with friends on iPhone or iPad. Try a collection of your own recipes, invite a browser guest or agree on a restaurant even when you like different dishes.
 ```
 
 **What to Test**
 
 ```
+• On iPad, launch ForkIt in portrait, then close it and launch again in landscape. In each orientation, open Dine Out, swipe a restaurant card and open Friends. Check that text and controls stay upright.
+• Rotate your iPad with Friends open, then close it and swipe again. Check that your place in the deck and your votes are preserved. On iPhone, check that ForkIt stays in portrait.
+• On iPhone Duo, check the top corners and side toolbar. Save a recipe, like a card and open the device. Check that Your likes still has it. Try a larger system text size on both displays.
+• Set Group size to four. Invite a browser guest, refresh the tab and confirm the member count stays the same. Check that two likes wait for a third.
+• Save two built-in recipes and a dish of your own. Make a collection, choose it and invite someone. Try Keep private first. After confirming, verify the second device sees only your picks.
 • Join a shared room across two devices and confirm each member receives a distinct preset food alias in Friends (never "Guest"), and tap New alias to reroll it without collisions.
 • Go offline (airplane mode), open Friends, and tap Leave group in a shared room. Confirm the pending-leave notice appears, then go back online and confirm it clears automatically and no match notification arrives when the rest of the group matches.
 • Start a room, swipe a few cards immediately after opening, background or force-close ForkIt, then reopen it and confirm your swipes and place in the room are restored.

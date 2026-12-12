@@ -10,6 +10,7 @@ import {
   PENDING_LEAVE_REQUEST_TIMEOUT_MS,
   type PendingLeave,
 } from "./pending-leaves-logic";
+import { tabGet, tabSet } from "./tab-storage";
 import { getApiUrl } from "./query-client";
 
 const PENDING_LEAVES_KEY = "forkit_pending_leaves";
@@ -18,7 +19,7 @@ const SECURE_STORE_OPTIONS: SecureStore.SecureStoreOptions = {
 };
 
 let queue: PendingLeave[] = [];
-let hydrated = Platform.OS === "web";
+let hydrated = false;
 let hydratePromise: Promise<void> | null = null;
 let flushPromise: Promise<void> | null = null;
 let flushRequested = false;
@@ -70,7 +71,10 @@ function setQueue(next: PendingLeave[]) {
 }
 
 async function persistQueue(next: PendingLeave[]): Promise<void> {
-  if (Platform.OS === "web") return;
+  if (Platform.OS === "web") {
+    tabSet(PENDING_LEAVES_KEY, next.length ? JSON.stringify(next) : null);
+    return;
+  }
   try {
     if (next.length === 0) {
       await SecureStore.deleteItemAsync(PENDING_LEAVES_KEY, SECURE_STORE_OPTIONS);
@@ -91,7 +95,8 @@ async function ensureHydrated(): Promise<void> {
   if (!hydratePromise) {
     hydratePromise = (async () => {
       try {
-        const raw = await SecureStore.getItemAsync(PENDING_LEAVES_KEY, SECURE_STORE_OPTIONS);
+        const raw = Platform.OS === "web" ? tabGet(PENDING_LEAVES_KEY)
+          : await SecureStore.getItemAsync(PENDING_LEAVES_KEY, SECURE_STORE_OPTIONS);
         const parsed = parsePendingLeaves(raw, Date.now());
         let merged = parsed;
         for (const item of queue) {
@@ -99,7 +104,7 @@ async function ensureHydrated(): Promise<void> {
         }
         setQueue(merged);
         if (raw && merged.length === 0) {
-          await SecureStore.deleteItemAsync(PENDING_LEAVES_KEY, SECURE_STORE_OPTIONS).catch(() => {});
+          await persistQueue([]);
         }
       } catch {
         /* Keep any in-memory queue items if SecureStore cannot be read. */

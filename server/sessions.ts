@@ -3,6 +3,7 @@ import { WebSocket } from "ws";
 import type { Deck, Dish, Meal, SampleReason, SessionMode } from "../lib/food-data";
 import { pickUnusedAlias } from "../shared/aliases";
 import { MAX_MEMBER_TOKENS_PER_SESSION } from "./limits";
+import { encodeDeck } from "../shared/menu-deck";
 import { checkForMatch } from "./matching";
 import type { RoundSearch } from "./places";
 import { sendMatchPush, type PushTarget } from "./push";
@@ -22,6 +23,7 @@ export interface SessionMember {
   name: string;
   ws: WebSocket;
   supportsSwipeCounts: boolean;
+  supportsMenuDeck?: boolean;
   swipes: Record<string, "like" | "pass">;
   // Unbroadcast secret bound to this member on join; required to reclaim
   // this member slot on reconnect. Absent for legacy pre-1.0.7 clients.
@@ -45,6 +47,8 @@ export function reconnectTokensMatch(expected: string, actual: unknown): boolean
 export interface Session {
   code: string;
   hostId: string;
+  expectedCount?: number;
+  shortlist?: boolean;
   members: Map<string, SessionMember>;
   dishes: Dish[];
   status: "lobby" | "swiping" | "matched";
@@ -69,7 +73,7 @@ export interface Session {
   // Private reconnect tokens by member id, persisted for the session lifetime
   // across 15-min away expiration so offline-queued POST /leave requests can
   // still authenticate to drop pushTokens and departed userIds stay protected.
-  memberTokens: Map<string, string>;
+  memberTokens: Map<string, { token: string; left?: boolean }>;
   // Starts at 1; a room where everyone swiped through without a match can
   // ask for another round with fresh places (or the same deck reshuffled).
   round: number;
@@ -103,7 +107,7 @@ export function generateCode(): string {
  */
 export function rememberMemberToken(session: Session, memberId: string, token: string): void {
   session.memberTokens.delete(memberId);
-  session.memberTokens.set(memberId, token);
+  session.memberTokens.set(memberId, { token });
   while (session.memberTokens.size > MAX_MEMBER_TOKENS_PER_SESSION) {
     let evicted = false;
     for (const key of session.memberTokens.keys()) {
@@ -117,12 +121,21 @@ export function rememberMemberToken(session: Session, memberId: string, token: s
   }
 }
 
+// The socket and notification subscription can both be gone by the time a
+// voter reopens the result. Only an explicit leave ends their access early.
+export function canReopenPersonalMatch(session: Session, memberId: string, token: unknown): boolean {
+  const member = session.memberTokens.get(memberId);
+  return !!member && !member.left && reconnectTokensMatch(member.token, token);
+}
+
 /**
  * Explicitly leaves a session: removes the member's push token before removing
  * their seat (so a majority-lowering match cannot push to them) while keeping
  * any member token for idempotent retry until the session ends.
  */
 export function leaveSession(session: Session, memberId: string): void {
+  const member = session.memberTokens.get(memberId);
+  if (member) member.left = true;
   session.pushTokens.delete(memberId);
   removeMember(session, memberId);
 }
@@ -166,7 +179,7 @@ export function getPublicSessionSummary(session: Session) {
     code: session.code,
     status: session.status,
     mode: session.mode,
-    ...(session.status === "matched" && session.matchedDish
+    ...(session.status === "matched" && session.matchedDish && !session.matchedDish.notes
       ? { matchedDish: session.matchedDish }
       : {}),
   };
@@ -176,6 +189,8 @@ export function getSessionState(session: Session) {
   return {
     code: session.code,
     hostId: session.hostId,
+    expectedCount: session.expectedCount ?? null,
+    shortlist: session.shortlist,
     status: session.status,
     mode: session.mode,
     meal: session.meal,
@@ -192,8 +207,9 @@ export function getSessionState(session: Session) {
       swiped: Object.keys(m.swipes).length,
       away: !!m.awayTimer,
     })),
-    matchedRestaurant: session.matchedRestaurant,
-    matchedDish: session.matchedDish,
+    // A private result travels once in the authenticated match message.
+    matchedRestaurant: session.matchedDish?.notes ? undefined : session.matchedRestaurant,
+    matchedDish: session.matchedDish?.notes ? undefined : session.matchedDish,
   };
 }
 
@@ -205,12 +221,18 @@ export function rememberPlaces(session: Session) {
 }
 
 export function broadcastToSession(session: Session, message: object, excludeId?: string) {
-  const payload = JSON.stringify(message);
-  session.members.forEach((member) => {
-    if (member.id !== excludeId && member.ws.readyState === WebSocket.OPEN) {
-      member.ws.send(payload);
+  const hasDeck = "dishes" in message && message.dishes === session.dishes;
+  let plain: string | undefined, compact: string | undefined;
+  for (const member of session.members.values()) {
+    if (member.id === excludeId || member.ws.readyState !== WebSocket.OPEN) continue;
+    if (hasDeck && member.supportsMenuDeck) {
+      compact ??= JSON.stringify({ ...message, dishes: encodeDeck(session.dishes, true) });
+      member.ws.send(compact);
+    } else {
+      plain ??= JSON.stringify(message);
+      member.ws.send(plain);
     }
-  });
+  }
 }
 
 export function broadcastSwipeCount(session: Session, member: SessionMember, decreased = false) {
@@ -262,14 +284,12 @@ export function cleanupStaleSessions() {
   });
 }
 
-// Hosting only matters in the lobby (only the host can start), so it moves
-// to a connected member when the host goes away or leaves there. Once the
-// game is on, the host's lobby socket closing just before their swipe screen
-// rejoins would otherwise hand the role to someone else.
+// Keep an active game's host through a temporary disconnect. On deliberate
+// leave or grace expiry a connected member can adjust the planned group.
 export function passHostIfAway(session: Session) {
-  if (session.status !== "lobby") return;
+  if (session.status === "matched") return;
   const host = session.members.get(session.hostId);
-  if (host && !host.awayTimer) return;
+  if (host && (!host.awayTimer || session.status === "swiping")) return;
   const next = [...session.members.values()].find((m) => !m.awayTimer);
   if (next) session.hostId = next.id;
 }

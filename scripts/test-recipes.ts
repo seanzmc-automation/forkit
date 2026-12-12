@@ -1,0 +1,119 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { emptyDraft, importRecipe, recipeLink, recipePreview } from "../lib/recipe-import";
+import { choicesFor, editedRecipe, readLibrary, removeChoice, saveChoice } from "../lib/recipe-library";
+import { ingredientText, recipeFor, recipeLine, shoppingListText } from "../lib/recipes";
+import { recipeCard, selectedRecipes } from "../shared/recipe-selection";
+import { RECIPES, shuffleRecipes } from "../lib/food-data";
+
+const id = "my_" + "a".repeat(32);
+const draft = { ...emptyDraft, name: "Chili" };
+const url = "https://food.example.org/recipe";
+const node = {
+  "@type": ["Article", "Recipe"], name: "Rice &amp; beans", recipeYield: ["2", "2 servings"],
+  recipeIngredient: ["1 1/2 cups beans", "2–3 peppers", "1 tsp salt"],
+  recipeInstructions: [{ "@type": "HowToSection", itemListElement: [{ text: "<b>Rinse</b> beans." }, "Cook."] }],
+  image: "https://cdn.example.org/not-requested",
+};
+
+test("A solo reshuffle can produce all six three-card orders without changing the shortlist", t => {
+  const cards = Object.freeze(RECIPES.slice(0, 3));
+  const orders = new Set<string>();
+  const random = t.mock.method(Math, "random");
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 2; j++) {
+      const draws = [(i + 0.5) / 3, (j + 0.5) / 2];
+      random.mock.mockImplementation(() => draws.shift()!);
+      const result = shuffleRecipes(cards);
+      assert.deepEqual(new Set(result), new Set(cards));
+      orders.add(result.map(card => card.id).join(","));
+      assert.equal(draws.length, 0);
+    }
+  }
+  assert.equal(orders.size, 6);
+});
+
+test("A local collection preserves identity across edits, restart, sorting and deletion", () => {
+  const recipe = editedRecipe(id, draft);
+  assert.equal(typeof recipe, "object");
+  let shelf = saveChoice(saveChoice(readLibrary(null), "r3"), recipe);
+  shelf.collections = [{ name: "Shift", ids: [id, "r3"] }];
+  const copy = readLibrary(JSON.stringify(shelf));
+  const cards = selectedRecipes(choicesFor(copy.recipes, copy.collections[0].ids), true)!;
+  assert.equal(cards.length, 2);
+  assert.deepEqual(recipeFor(cards[0])?.ingredients, []);
+  shelf = saveChoice(copy, editedRecipe(id, { ...draft, name: "White chili" }));
+  assert.equal(shelf.recipes.length, 2);
+  assert.equal(cards[0].name, "Chili");
+  assert.equal(recipeCard(shelf.recipes[0])?.name, "White chili");
+  assert.deepEqual(shelf.collections[0].ids, [id, "r3"]);
+  assert.deepEqual(removeChoice(shelf, id).collections[0].ids, ["r3"]);
+  assert.deepEqual(removeChoice(removeChoice(shelf, id), "r3").collections, []);
+  assert.throws(() => readLibrary("not-json"));
+  assert.throws(() => readLibrary('{"recipes":["invented"],"collections":[]}'));
+  assert.throws(() => readLibrary(JSON.stringify({ ...shelf, recipes: ["r3"] })));
+});
+
+test("Retired built-ins leave personal recipes and the rest of a collection usable", () => {
+  const meal = editedRecipe(id, { ...draft, servings: "6" });
+  const shelf = { recipes: ["r1", "r9999", meal], collections: [
+    { name: "Mixed", ids: [id, "r9999", "r1"] }, { name: "Gone", ids: ["r9999"] },
+  ] };
+  const copy = readLibrary(JSON.stringify(shelf));
+  assert.deepEqual(copy.recipes, ["r1", meal]);
+  assert.deepEqual(copy.collections, [{ name: "Mixed", ids: [id, "r1"] }]);
+  assert.throws(() => readLibrary(JSON.stringify({ ...shelf, recipes: ["r1", "r9999", { id, name: "" }] })));
+});
+
+test("Use one structured recipe, never markup, images or script from the publisher", () => {
+  const script = '<script type="application/ld+json">{broken}</script>' +
+    "<SCRIPT type='application/ld+json'>" + JSON.stringify([{ "@graph": [node] }]) + "</script>";
+  assert.deepEqual(recipePreview(script), {
+    name: "Rice & beans", servings: "2", ingredients: node.recipeIngredient.join("\n"), steps: "Rinse beans.\nCook.",
+  });
+  assert.equal(recipePreview("<script>" + JSON.stringify(node) + "</script>"), undefined);
+  assert.equal(recipePreview('{"@type":"Recipe","name":"no method or ingredients"}'), undefined);
+  assert.equal(recipePreview(JSON.stringify({ "@type": "Recipe", name: "Test", recipeInstructions: "Add &#189; cup." }))?.steps, "Add ½ cup.");
+  const ambiguous = recipePreview(JSON.stringify({ ...node, recipeYield: "4–6 servings" }))!;
+  assert.equal(ambiguous.servings, "4–6 servings");
+  assert.match(String(editedRecipe(id, ambiguous)), /serving count/);
+  assert.equal(typeof editedRecipe(id, { ...ambiguous, servings: "" }), "object");
+  assert.match(String(editedRecipe(id, { ...draft, ingredients: "a".repeat(241) })), /ingredients/);
+});
+
+test("Import visits one public HTTPS link with no credentials or redirects and stops at 2 MiB", async () => {
+  for (const bad of ["http://food.org/", "https://me:pass@food.org/", "file:///etc/example", "https://[::1]",
+    "https://127.0.0.1", "https://0x7f000001/", "https://work.local", "https://localhost/",
+    "https://site.lan/", "https://food.org:8123", "https://host.home.arpa/"]) assert.equal(recipeLink(bad), undefined);
+  const controller = new AbortController();
+  const headers = { "content-type": "application/ld+json" };
+  let calls = 0;
+  const result = await importRecipe(url + "#photo", async (input, init) => {
+    calls++;
+    assert.equal(input, url);
+    assert.equal(init?.credentials, "omit");
+    assert.equal(init?.redirect, "error");
+    assert.equal(init?.referrerPolicy, "no-referrer");
+    return new Response(JSON.stringify(node), { headers });
+  }, controller);
+  assert.equal(calls, 1);
+  assert.equal(result?.name, "Rice & beans");
+  const oversized = JSON.stringify(node) + " ".repeat(2 * 1024 * 1024);
+  assert.equal(await importRecipe(url, async () => new Response(oversized, { headers }), new AbortController()), undefined);
+  assert.equal(await importRecipe(url, async () => { throw new Error("offline"); }, new AbortController()), undefined);
+});
+
+test("A private shopping list preserves original units and flags ambiguous lines", () => {
+  const entry = editedRecipe(id, { ...draft, servings: "2", ingredients: node.recipeIngredient.join("\n") });
+  const recipe = recipeFor(recipeCard(entry)!)!;
+  assert.equal(recipeLine(recipe, "1½ cups flour", 2), "3 cups flour");
+  assert.equal(recipeLine(recipe, "1 1/2 cups beans", 2), "3 cups beans");
+  assert.equal(recipeLine(recipe, "½ tsp salt", 2), "1 tsp salt");
+  assert.equal(recipeLine(recipe, "25 g beans", 1.5), "37.5 g beans");
+  assert.equal(recipeLine(recipe, "{1} cups beans", 1), "{1} cups beans");
+  for (const line of ["2–3 peppers", "1 cup plus 1 tbsp flour", "1/0 cup milk", "2 oz each", "Salt to taste", "1 cup (200 g) beans"]) {
+    assert.equal(recipeLine(recipe, line, 2), "Check original amount · " + line);
+  }
+  assert.match(shoppingListText("Chili", recipe, 4, 2), /3 cups beans\n• Check original amount · 2–3 peppers\n• 2 tsp salt/);
+  assert.equal(ingredientText("{2} tsp salt", 3), "2 tbsp salt");
+});

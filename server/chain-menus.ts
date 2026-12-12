@@ -25,9 +25,7 @@ export interface ChainDish {
   name: string;
   // A breakfast item: shown only in breakfast rooms, and only those show.
   breakfast: boolean;
-  // spoonacular's photo, or null when it has none big enough for the card
-  // (most items): the caller shows the place's own photo instead. A real
-  // dish beats a suggested one.
+  // When there is no sharp photo of the item, use ForkIt artwork.
   image: string | null;
 }
 

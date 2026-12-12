@@ -1,3 +1,5 @@
+import type { Dish } from "./food-data";
+
 // Ingredients and method for each cook-in recipe in RECIPES (lib/food-data.ts),
 // keyed by its id. Kept apart from the Dish so session messages and match
 // push payloads stay small; the match screen looks the recipe up here.
@@ -18,6 +20,14 @@ export interface Recipe {
   ingredients: IngredientGroup[];
   steps: string[];
   tip?: string;
+  personal?: boolean;
+}
+
+export function recipeFor(dish: Dish): Recipe | undefined {
+  if (dish.mode !== "cook-in") return;
+  if (!dish.notes) return RECIPE_DETAILS[dish.id];
+  const { ingredients, steps } = dish.notes;
+  return { ingredients: ingredients.length ? [{ items: ingredients }] : [], steps, personal: true };
 }
 
 export const RECIPE_DETAILS: Record<string, Recipe> = {
@@ -867,10 +877,31 @@ export function ingredientText(item: string, factor = 1): string {
   return parts.join("");
 }
 
+// User text is never a template. Scale just one unambiguous leading
+// measure, preserving the unit and marking the original for all other lines.
+export function recipeLine(recipe: Recipe, item: string, factor: number) {
+  if (!recipe.personal) return ingredientText(item, factor);
+  if (factor === 1) return item;
+  const match = /^((?:\d+ )?\d+\/\d+|\d*[⅛¼⅓½⅔¾]|\d+(?:\.\d+)?)\s+(cups?|tbsp|tsp|teaspoons?|tablespoons?|g|kg|ml|l|oz|lbs?|eggs?)\b(.*)$/i.exec(item);
+  const keep = "Check original amount · " + item;
+  if (!match || /[\d⅛¼⅓½⅔¾{}]|\b(?:plus|or|each|per|another|half|double)\b/i.test(match[3])) return keep;
+  const [, quantity, unit, rest] = match;
+  const fraction = /^(?:(\d+) )?(\d+)\/(\d+)$/.exec(quantity);
+  const amount = fraction
+    ? Number(fraction[1] || 0) + Number(fraction[2]) / Number(fraction[3])
+    : parseAmount(quantity);
+  const scaled = amount * factor;
+  if (!Number.isFinite(scaled) || scaled < 0.01 || scaled > 100000) return keep;
+  const shown = Number(scaled.toFixed(2));
+  const form = /^(cups?|eggs?|tablespoons?|teaspoons?)$/i.test(unit)
+    ? unit.replace(/s$/i, "") + (shown === 1 ? "" : "s") : unit;
+  return (scaled === shown ? "" : "≈") + shown + " " + form + rest;
+}
+
 // The ingredients as plain text, for sharing as a shopping list.
 export function shoppingListText(name: string, recipe: Recipe, servings?: number, factor = 1): string {
   const sections = recipe.ingredients.map((g) =>
-    [g.title, ...g.items.map((i) => `• ${ingredientText(i, factor)}`)].filter(Boolean).join("\n")
+    [g.title, ...g.items.map((i) => `• ${recipeLine(recipe, i, factor)}`)].filter(Boolean).join("\n")
   );
   const title = `ForkIt shopping list: ${name}` + (servings ? ` (serves ${servings})` : "");
   return [title, ...sections].join("\n\n");

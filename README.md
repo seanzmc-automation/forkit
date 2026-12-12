@@ -1,6 +1,8 @@
 # ForkIt
 
-A group food-decision app. Friends join a room with a six-character code and swipe on dish cards. Cook In matches a recipe. Dine Out matches a restaurant and picks its most-liked dish. Both require a strict majority and at least two people. Expo Router app (iOS, Android, web) with an Express and WebSocket server.
+Swipe on dinner ideas alone or invite friends by link or six-character code. Cook In matches a recipe from the built-in deck or your chosen shortlist. Dine Out matches one restaurant location, even when people like different dishes. Both need at least two voters and a strict majority of the larger of the joined and planned group sizes.
+
+The Expo Router app runs on iOS, Android and web with an Express and WebSocket server. My Recipes saves choices on the device. A host can share selected personal recipes with a room after reviewing them.
 
 <a href="https://buymeacoffee.com/seanzmc"><img src=".github/buy-me-a-coffee.svg" alt="Buy me a coffee" height="48"></a>
 
@@ -30,6 +32,10 @@ On a physical phone, set `EXPO_PUBLIC_DOMAIN` to your computer's LAN address and
 EXPO_PUBLIC_DOMAIN=192.168.1.42:5000 npm start
 ```
 
+### Try a browser invitation
+
+Run `node scripts/build-guest.mjs` before starting the local server. Open Friends, invite a friend, then open the link in a separate browser tab and choose **Swipe in browser**. A page refresh keeps that tab’s seat. Rebuild the export after app changes. With no guest export the link still offers the installed app, manual code and download options. See [guest hosting and rollback](docs/release.md#browser-guests-and-invite-pages).
+
 ## Checks
 
 ```bash
@@ -48,7 +54,7 @@ npm run test:unit
 - [docs/environment.md](docs/environment.md): environment variables
 - [docs/release.md](docs/release.md): deploys, store builds and keeping everything in sync
 - [CHANGELOG.md](CHANGELOG.md): archived store release notes by version
-- [store/README.md](store/README.md): store listings
+- [Store listings](store/README.md) and [media sources](MEDIA.md) for the 1.0.9 draft
 - [SECURITY.md](SECURITY.md): how to report security or privacy issues privately
 - [LICENSE](LICENSE): ForkIt code copyright notice (All Rights Reserved, Seanzmc LLC); third-party media notices live in [store/content-rights.md](store/content-rights.md)
 

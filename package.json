@@ -17,7 +17,7 @@
     "lint:fix": "eslint --fix .",
     "guide:build": "node scripts/build-testers-guide.js",
     "sync:status": "node scripts/sync-status.mjs",
-    "test:unit": "tsx --test scripts/test-matching.ts scripts/test-swipe-reducer.ts scripts/test-client-hardening.ts scripts/test-server-guardrails.ts && node --test scripts/test-sync-status.mjs scripts/test-release-tools.mjs scripts/test-cleanup-branches.mjs scripts/android-testers/tests/workflow.cjs"
+    "test:unit": "tsx --test scripts/test-recipes.ts scripts/test-matching.ts scripts/test-swipe-reducer.ts scripts/test-client-hardening.ts scripts/test-server-guardrails.ts && node --test scripts/test-sync-status.mjs scripts/test-release-tools.mjs scripts/test-cleanup-branches.mjs scripts/android-testers/tests/workflow.cjs"
   },
   "dependencies": {
     "@expo-google-fonts/poppins": "^0.4.1",

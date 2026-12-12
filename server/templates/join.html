@@ -1,88 +1,74 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Join my room — APP_NAME_PLACEHOLDER: Swipe right on dinner</title>
+    <title>Join my room · APP_NAME_PLACEHOLDER</title>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0f0f0f" />
     <style>
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        margin: 0;
-        min-height: 100vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 32px 20px;
-        background: #0f0f0f;
-        color: #fff;
-        text-align: center;
-      }
-      .wrapper {
-        max-width: 420px;
-        width: 100%;
-      }
-      .logo {
-        width: 96px;
-        height: 96px;
-        margin: 0 auto 16px;
-        display: block;
-        border-radius: 22px;
-      }
-      .motto {
-        color: #ff6b35;
-        font-weight: 600;
-        font-size: 18px;
-        margin: 0 0 8px;
-      }
-      h1 {
-        font-size: 26px;
-        margin: 0 0 8px;
-      }
-      p {
-        color: #9a9a9a;
-        line-height: 1.5;
-        margin: 0 0 24px;
-      }
-      .code {
-        font-size: 40px;
-        font-weight: 700;
-        letter-spacing: 8px;
-        color: #ff6b35;
-        margin: 8px 0 24px;
-      }
-      .button {
-        display: block;
-        padding: 16px;
-        border-radius: 14px;
-        background: #ff6b35;
-        color: #fff;
-        font-size: 17px;
-        font-weight: 600;
-        text-decoration: none;
-      }
-      .hint {
-        font-size: 14px;
-        margin-top: 24px;
-      }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100svh; padding: 32px 20px; display: grid; place-items: center;
+        background: #0f0f0f; color: #fff; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      main { width: min(100%, 390px); text-align: center; }
+      img { border-radius: 21px; }
+      h1 { font-size: clamp(26px,6vw,32px); line-height: 1.15; margin: 22px auto 10px; letter-spacing: -0.03em; }
+      p { color: #c9c4c0; margin: 0 auto 20px; max-width: 35ch; }
+      .code { display: block; font-weight: 750; font-size: clamp(26px,8vw,36px); line-height: 1.25; letter-spacing: .14em;
+        color: #ff7846; user-select: all; margin: 12px auto 24px; }
+      a { color: #ff895f; text-underline-offset: 4px; }
+      .button { display: block; padding: 14px; margin-bottom: 10px; border-radius: 16px;
+        color: #fff; background: #252525; font-weight: 650; text-decoration: none; }
+      .primary, .button:first-child { background: #ff6b35; color: #201008; }
+      .button:active { transform: scale(.98); }
+      .hint { font-size: 14px; margin-top: 20px; }
+      nav { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; font-size: 14px; }
+      nav a { padding: 12px 0; }
+      [hidden] { display: none; }
     </style>
   </head>
   <body>
-    <div class="wrapper">
-      <img class="logo" src="/assets/images/icon.svg" alt="APP_NAME_PLACEHOLDER logo" />
-      <p class="motto">Swipe right on dinner</p>
-      <h1>You're invited to a APP_NAME_PLACEHOLDER room</h1>
-      <p>Swipe on food with your group. When enough of you swipe right on the same thing, dinner is decided.</p>
-      <div class="code">CODE_PLACEHOLDER</div>
-      <a class="button" href="APP_LINK_PLACEHOLDER">Open in APP_NAME_PLACEHOLDER</a>
-      <p class="hint">
-        If the button doesn't open the app, open APP_NAME_PLACEHOLDER, tap
-        Friends, choose Join with a code, and enter the code above.
-        On older app versions, choose Join Room on the setup screen.
-      </p>
-    </div>
+    <main>
+      <img width="82" height="82" src="/assets/images/icon.svg" alt="APP_NAME_PLACEHOLDER" />
+      <h1 id="title">Join the dinner vote</h1>
+      <p id="message" aria-live="polite">Swipe with your group to decide what to eat.</p>
+      <section id="room">
+        <span class="code" id="code">CODE_PLACEHOLDER</span>
+        <div>
+          BROWSER_LINK_PLACEHOLDER
+          <a class="button" href="forkit://join/CODE_PLACEHOLDER">Open in APP_NAME_PLACEHOLDER</a>
+        </div>
+        <p class="hint">In the app, tap <b>Friends</b>, choose <b>Join with a code</b> and enter the code above.</p>
+      </section>
+      <nav><a href="/get">Get APP_NAME_PLACEHOLDER</a><a href="/iphone">iPhone guide</a><a href="/android">Android guide</a></nav>
+    </main>
+    <script>
+      const code = document.getElementById("code").textContent;
+      const title = document.getElementById("title");
+      const message = document.getElementById("message");
+      const browser = document.getElementById("browser");
+      function unavailable(heading) {
+        title.textContent = heading;
+        message.textContent = "Ask your friend for a new invite or check the room code.";
+        document.getElementById("room").hidden = true;
+      }
+      if (!code) unavailable("This invite is invalid");
+      else fetch("/api/sessions/" + code, { cache: "no-store" })
+        .then(async response => {
+          if (response.status === 404) return unavailable("This room has ended");
+          if (!response.ok) throw Error();
+          const room = await response.json();
+          if (room.status === "matched") {
+            title.textContent = "Dinner is decided";
+            message.textContent = room.matchedDish ? "Your group already found a match." : "Reopen the result on the device you used to vote.";
+            if (browser) browser.textContent = "See the match";
+          } else if (browser) {
+            message.textContent = room.mode === "cook-in"
+              ? "Vote on recipes with your group. No sign-in needed."
+              : "Vote on restaurants with your group. No sign-in needed.";
+          }
+        })
+        .catch(() => { message.textContent = "We couldn’t check the room. Try opening it or refresh the page."; });
+    </script>
   </body>
 </html>

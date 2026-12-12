@@ -107,7 +107,30 @@
           Keystore, excluded from cloud backups and device transfers, migrating
           and clearing any legacy plain-storage entry) so if you leave the app
           and come back you rejoin as the same person; it is never reused
-          across rooms or saved on our server.
+          across rooms or saved on our server. When you play in a browser,
+          the room credential, round and your votes stay in temporary storage
+          for that tab so refreshing keeps your place. Leaving or learning a
+          room ended clears the record. An offline leave may wait in the tab
+          for up to 65 minutes to retry. Closing the tab normally clears this
+          storage.
+        </li>
+        <li>
+          <strong>My Recipes.</strong> Saved recipes and collections stay in
+          app or browser storage until you remove them or clear that storage.
+          There’s no ForkIt account or cloud copy. Anyone using your device
+          or browser profile may see what you saved. Your device’s backup
+          settings may apply. When you preview a recipe link, your device
+          contacts the publisher directly. The site receives the requested
+          address and your IP address and applies its own privacy policy.
+          ForkIt does not save the link or send it to a server to read it.
+        </li>
+        <li>
+          <strong>Recipes you share.</strong> When you choose to share a personal
+          shortlist, the server holds the selected names, servings, ingredients,
+          instructions and recipe IDs for that room. Anyone with the code can
+          join the open vote and read them. Share only with people you trust.
+          No other recipes or collections are sent. Editing or deleting a saved
+          recipe does not change a copy already shared with a group.
         </li>
         <li>
           <strong>Your swipes.</strong> Which dishes you liked or passed on
@@ -118,7 +141,7 @@
         <li>
           <strong>A push notification token, only if you allow
           notifications.</strong> A random identifier for your device's
-          notifications, sent to our server when a game starts so it can tell
+          notifications, sent to our server when you enable match alerts so it can tell
           you when your group finds a match, even if you have left the app.
         </li>
       </ul>
@@ -134,7 +157,7 @@
       <h2>How long it is kept</h2>
       <p>
         Session data — assigned room aliases, swipes, notification tokens, the search
-        location, and the generated dish list — is
+        location, group size, shared recipes and the generated dish list — is
         held in the server's memory only, for the length of the session.
         Choosing Leave group removes you and your notification token from the
         room right away, so you will not receive a match notification if the
@@ -160,7 +183,7 @@
         locate or identify you.
       </p>
       <p>
-        Your device remembers your preferred search radius and card style.
+        Your device remembers your last solo mode, seen tips, preferred search radius and card style. Returning to Dine Out does not start a location search until you ask.
         On iPhone and Android, it also keeps your votes from your last room so
         you can pick up where you left off. Voting in another room replaces that record.
         Android backups and device transfers exclude app credentials and local
@@ -178,7 +201,9 @@
         <li>
           <strong>Google Places API</strong> receives your coordinates and
           search radius in "dine out" mode, when a room is created and for each
-          new round, in order to return nearby restaurants. Under Google Maps
+          new round, in order to return nearby restaurants. ForkIt does not
+          request restaurant photos or contributor images from Google Places.
+          Under Google Maps
           Platform's terms, Google may also retain and use request data to
           provide and improve its services. This is governed by
           <a href="https://policies.google.com/privacy" rel="noopener">Google's Privacy Policy</a>.
@@ -201,7 +226,9 @@
         <li>
           <strong>Expo, Apple and Google</strong> deliver match notifications
           if you allow them. Our server sends your notification token and the
-          room code with either a Google place ID, sample dish, or recipe to Expo's push service, which passes it
+          room code to Expo’s push service. We include a Google place ID, sample
+          dish or built-in recipe for those matches. For personal recipes the
+          alert contains no recipe name, ingredients or instructions. Expo sends the alert
           to Apple Push Notification service on iPhone or Firebase Cloud
           Messaging on Android to show on your device. This is governed by
           <a href="https://expo.dev/privacy" rel="noopener">Expo's Privacy Policy</a>
@@ -255,7 +282,7 @@
         updated.
       </p>
 
-      <h2>Contact</h2>
+      <h2 id="contact">Contact</h2>
       <p>
         Questions about this policy:
         <a href="mailto:CONTACT_EMAIL_PLACEHOLDER">CONTACT_EMAIL_PLACEHOLDER</a>

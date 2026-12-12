@@ -11,12 +11,11 @@
 //   App Store Connect if it doesn't exist yet.
 // - Screenshots from store/screenshots/ (uploaded when a file's name or size
 //   differs from what App Store Connect has, deleted when dropped from here).
+// - One staged preview per supported display type listed in PREVIEWS.
 //
-// What it leaves alone: review contact details and notes, age rating, release
-// settings, TestFlight text, and video previews. Keep every preview type in
-// PREVIEWS: eas-cli deletes the previews of any type missing from the config.
-// A listed file that doesn't exist locally is skipped, so the live preview
-// stays as it is.
+// Review details, age rating, release settings and TestFlight stay manual.
+// Check the complete live inventory before any push. EAS can delete omitted
+// preview types and replace all clips in a set when a new file is supplied.
 //
 // Copyright comes from the STORE_COPYRIGHT environment variable (e.g.
 // "2026 <account holder's legal name>") to keep the name out of this public
@@ -24,40 +23,39 @@
 // one, so this file refuses to load without it.
 
 const fs = require("fs");
+const { compareSemver } = require("./scripts/version.cjs");
 const path = require("path");
 
 const MARKDOWN = path.join(__dirname, "store/app-store.md");
+
+// These screens first appear in the 1.0.9 draft. A rollback of app.json
+// or reuse of this file in the live 1.0.8 branch must never retarget them.
+const MEDIA_VERSION = "1.0.9";
 
 // App Store Connect display type -> folder in store/screenshots/.
 const SCREENSHOTS = {
   APP_IPHONE_67: "store/screenshots/iphone-1320x2868",
   APP_IPHONE_61: "store/screenshots/iphone-1206x2622",
   APP_IPHONE_DUO: "store/screenshots/iphone-duo",
+  APP_IPAD_PRO_3GEN_129: "store/screenshots/ipad-2064x2752",
 };
 
-// Video previews. The files are too big for the repo: copy them from the
-// ForkIt Media library ("6 App & Store/Store Listing Previews", the 16-second
-// "Fast Match" cut) into
-// store/previews/ (gitignored) before pushing. A listed file that isn't there
-// is skipped and the live preview stays. To replace one, give the new file a
-// new name and update it here; eas-cli matches by file name and size.
-// eas-cli 27.11 can't upload IPHONE_DUO previews ("Unknown preview type"), so
-// upload the Duo video by hand in App Store Connect (the -duo file is the same
-// cut at a lower bitrate, under the 10 MB browser-upload limit). Keep the
-// entry: an unlisted type would have its live preview deleted.
+// Staging is gitignored. EAS skips missing local files and unrecognized
+// preview types. Keep the Duo entry even when using the browser uploader.
+// EAS CLI 28.2.0 still skips IPHONE_DUO. See store/README.md for the
+// display-specific recordings and the release checks before replacement.
+function preview(device) {
+  return {
+    path: `store/previews/${MEDIA_VERSION}-swipe-${device}.mp4`,
+    previewFrameTimeCode: "00:00:04:00",
+  };
+}
+
 const PREVIEWS = {
-  IPHONE_67: {
-    path: "store/previews/1.0.5-fast-match.mp4",
-    previewFrameTimeCode: "00:00:12:15",
-  },
-  IPHONE_61: {
-    path: "store/previews/1.0.5-fast-match.mp4",
-    previewFrameTimeCode: "00:00:12:15",
-  },
-  IPHONE_DUO: {
-    path: "store/previews/1.0.5-fast-match-duo.mp4",
-    previewFrameTimeCode: "00:00:12:15",
-  },
+  IPHONE_67: preview("iphone-max"),
+  IPHONE_61: preview("iphone"),
+  IPHONE_DUO: preview("duo"),
+  IPAD_PRO_3GEN_129: preview("ipad"),
 };
 
 const CATEGORIES = {
@@ -119,7 +117,12 @@ function screenshots() {
 
 function buildConfig() {
   const { expo } = require("./app.json");
-  const version = expo.ios?.version ?? expo.version;
+  const version = expo.ios?.version;
+  if (version !== expo.version || compareSemver(version, MEDIA_VERSION) < 0) {
+    throw new Error(
+      `Store media for ${MEDIA_VERSION} requires matching iOS and Android versions at least ${MEDIA_VERSION}. Check the draft before staging a release.`,
+    );
+  }
   const all = sections(fs.readFileSync(MARKDOWN, "utf8"));
 
   const appInfo = all["App Information (app-level)"];

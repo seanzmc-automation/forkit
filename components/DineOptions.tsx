@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { Text } from "@/components/Reading";
 import Colors from "@/constants/colors";
 import { RADII, type DineSettings } from "@/lib/dine-out";
 import { DECKS, MEALS } from "@/lib/food-data";

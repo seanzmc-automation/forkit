@@ -1,6 +1,10 @@
 # ForkIt media
 
-On Sean’s Mac the library is `~/Projects/ForkIt Media/`. Open `START HERE.md` for its map or `index.html` to browse. Library links below assume a sibling checkout. From a separate worktree, resolve the path after `ForkIt Media/` under that library. The [app and website asset map](<../ForkIt Media/6 App & Store/Asset Map.html>) opens the actual files used by each consumer. The [file inventory](<../ForkIt Media/Archive/Records/project-assets.csv>) includes original locations and checksums.
+Open the [review gallery](<../ForkIt Media/6 App & Store/ForkIt Review.html>) in the private library next to this checkout. The [asset map](<../ForkIt Media/6 App & Store/Asset Map.html>) connects each source to its consumers. Open `START HERE.md` or `index.html` for the full map. The [original inventory](<../ForkIt Media/Archive/Records/project-assets.csv>) records earlier locations and checksums.
+
+**1.0.9 draft** — Use the [staged listing](<../ForkIt Media/6 App & Store/1.0.9 DRAFT/index.html>) with this app revision. Keep the 1.0.8 listing unchanged. The live switch and store previews stay at normal size. Only the marketing edit zooms in on the switch.
+
+For isolated reviews use a separate library copy. Check the real destinations of its shortcuts before writing. The main library at `~/Projects/ForkIt Media/` normally links to the main checkout.
 
 | Work | Source |
 | --- | --- |
@@ -11,4 +15,4 @@ On Sean’s Mac the library is `~/Projects/ForkIt Media/`. Open `START HERE.md` 
 | Social accounts | Open `3 Social Posts/Social Accounts.md` in the library. When an account is created or changes, update its row and append a dated entry there. |
 | Editable brand, social and campaign media | In the adjacent library, use [VectorCraft](<../ForkIt Media/1 Brand/Logo/>), [AniCraft](<../ForkIt Media/1 Brand/Animation Source/>), [FigCraft end cards](<../ForkIt Media/1 Brand/End Cards/>), the [videos and their FilmCraft projects](<../ForkIt Media/2 Videos/>), the [TikTok kit](<../ForkIt Media/3 Social Posts/TikTok/README.md>) and the [December calendar](<../ForkIt Media/3 Social Posts/2026-12 December/calendar.md>). |
 
-The app and server build from this repository alone. In the private library, the app, website and store submission shortcuts open this checkout. Store preview artwork and social exports have their own output folders. For new captures, use the current swipe UI, keep a real device image for each store size, and render the website and marketing versions from those captures.
+The app and server build from this repository alone. Store preview artwork and social exports have their own output folders. For new captures, use the current swipe UI, keep a real device image for each store size, and render the website and marketing versions from those captures.

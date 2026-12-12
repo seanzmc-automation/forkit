@@ -359,6 +359,36 @@ describe("EAS submission retry guard", () => {
   });
 });
 
+describe("store draft isolation", () => {
+  it("refuses to pair new media with 1.0.8 or mismatched platform versions", () => {
+    const require = createRequire(import.meta.url);
+    const app = require("../app.json");
+    const config = require.resolve("../store.config.js");
+    const original = app.expo;
+    const copyright = process.env.STORE_COPYRIGHT;
+    try {
+      process.env.STORE_COPYRIGHT = "Offline test";
+      for (const version of ["1.0.8", "1.0.9"]) {
+        app.expo = { version, ios: { version: "1.0.8" } };
+        assert.throws(() => require(config), /Store media.*requires matching/);
+      }
+      app.expo = original;
+      const { apple } = require(config);
+      assert.equal(apple.version, original.version);
+      const { previews, screenshots } = apple.info["en-US"];
+      for (const [key, preview] of Object.entries(previews)) {
+        assert.ok(screenshots["APP_" + key]?.length);
+        assert.doesNotMatch(preview.path, /1\.0\.[58]-/);
+      }
+    } finally {
+      app.expo = original;
+      delete require.cache[config];
+      if (copyright === undefined) delete process.env.STORE_COPYRIGHT;
+      else process.env.STORE_COPYRIGHT = copyright;
+    }
+  });
+});
+
 describe("staging backend and preview config isolation", () => {
   const require = createRequire(import.meta.url);
   const repoRoot = path.resolve(import.meta.dirname, "..");

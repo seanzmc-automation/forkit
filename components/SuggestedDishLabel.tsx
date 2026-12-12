@@ -1,24 +1,12 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { Text } from "@/components/Reading";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Colors from "@/constants/colors";
 import type { Dish } from "@/lib/food-data";
 
-// Dine-out cards pair a real restaurant with a dish picked from a cuisine
-// table, not from that restaurant's menu. Label them so nobody expects the
-// restaurant to actually serve the dish shown. Its photo, when an example
-// photo, is what the dish looks like in general, not at this restaurant.
-//
-// Chain dishes are the opposite case: real items from that chain's menu, so
-// they say so instead. Their photo is the item itself (spoonacular) or, far
-// more often, the place's own Google photo, which says so: a photo of the
-// restaurant must not pass for the dish. Chain dishes never get example
-// photos; a generic burger is plainly not that chain's burger.
-//
-// Dine-out cards with no placeId come from the made-up fallback list (the
-// room has no location, or nothing was found near it): neither the place nor
-// the dish is real.
-export function SuggestedDishLabel({ dish }: { dish: Dish }) {
+// Keep the source of the menu information separate from the pictured food.
+export function SuggestedDishLabel({ dish, photoShown }: { dish: Dish; photoShown: boolean }) {
   if (dish.mode === "dine-out" && !dish.placeId) {
     return (
       <View style={styles.row}>
@@ -32,7 +20,7 @@ export function SuggestedDishLabel({ dish }: { dish: Dish }) {
       <View style={styles.row}>
         <Ionicons name="checkmark-circle" size={12} color={Colors.green} />
         <Text style={[styles.text, styles.onMenu]}>
-          {dish.photoAuthors ? "On the menu · photo of this place" : "On the menu"}
+          {dish.menuSource === "curated" ? "Chain menu · availability varies" : "On the menu"}
         </Text>
       </View>
     );
@@ -42,7 +30,7 @@ export function SuggestedDishLabel({ dish }: { dish: Dish }) {
     <View style={styles.row}>
       <Ionicons name="sparkles-outline" size={12} color={Colors.accentGold} />
       <Text style={styles.text}>
-        {dish.photoCredit ? "Suggested dish · example photo" : "Suggested dish · check the menu"}
+        {photoShown && dish.photoCredit ? "Suggested dish · example photo" : "Suggested dish · check the menu"}
       </Text>
     </View>
   );

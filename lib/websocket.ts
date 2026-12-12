@@ -1,5 +1,6 @@
+import { decodeDeck, type WireDeck } from "../shared/menu-deck";
 import { getApiUrl } from "./query-client";
-import type { Deck, Meal, SampleReason, SessionMode } from "./food-data";
+import type { Deck, Dish, Meal, SampleReason, SessionMode } from "./food-data";
 
 export function getWsUrl(): string {
   const apiUrl = getApiUrl();
@@ -11,6 +12,9 @@ export function getWsUrl(): string {
 export type SessionState = {
   code: string;
   hostId: string;
+  // Omitted on older servers, null when using the current number of members.
+  expectedCount?: number | null;
+  shortlist?: boolean;
   status: "lobby" | "swiping" | "matched";
   mode: SessionMode;
   // Dine-out rooms only; absent from older servers.
@@ -30,12 +34,12 @@ export type SessionState = {
   // older servers.
   members: { id: string; name: string; swiped?: number; away?: boolean }[];
   matchedRestaurant?: string;
-  matchedDish?: import("./food-data").Dish;
+  matchedDish?: Dish;
 };
 
 // On join the client sends its code, room-scoped userId, private reconnectToken
 // (never broadcast; required to reclaim a protected member slot),
-// supportsSwipeCounts, and optional pushToken / swipes / round. The server
+// supportsSwipeCounts, supportsMenuDeck, supportsPersonalRecipes and optional pushToken / swipes / round. The server
 // assigns a unique preset food alias per room (shown in members[].name) and
 // ignores any free-text name from older clients. Older clients that omit
 // reconnectToken can still join and reconnect as unprotected legacy members,
@@ -43,21 +47,31 @@ export type SessionState = {
 // matchChannel for the bundled bell.
 // Other client messages: reroll_alias (swaps the current member's alias for
 // another unused preset alias; legacy set_name is ignored by the server),
-// push_token, start, swipe and undo (each with its round, so a vote on an
+// push_token, start, set_group_size (host only), swipe and undo (each with its round, so a vote on an
 // earlier round's deck is dropped), new_round (once everyone has swiped through
 // with no match), leave (left the room on purpose, so the server drops the
 // member at once instead of keeping them as away), ping. Received by the client:
-export type WsMessage =
-  | { type: "joined"; session: SessionState; dishes: import("./food-data").Dish[]; isHost: boolean }
+export type WsMessage = RoomMessage<Dish[]>;
+type RoomMessage<DeckPayload> =
+  | { type: "joined"; session: SessionState; dishes: DeckPayload; isHost: boolean }
   | { type: "member_joined"; session: SessionState }
   | { type: "member_left"; memberId: string; session: SessionState }
-  | { type: "game_started"; session: SessionState; dishes: import("./food-data").Dish[] }
+  | { type: "game_started"; session: SessionState; dishes: DeckPayload }
   | { type: "swipe_update"; memberId: string; swiped: number }
   // Older servers used deltas. Read them during a rolling update.
   | { type: "swipe_update"; memberId: string; vote: "like" | "pass" | "undo" }
-  | { type: "match"; session: SessionState; dish: import("./food-data").Dish; replayed?: boolean }
+  // A personal result can replay after the away timer expires, with this
+  // room's original credential, until Leave group or room expiry.
+  | { type: "match"; session: SessionState; dish: Dish; replayed?: boolean }
   // Someone asked for another round; its deck follows in new_round.
   | { type: "round_loading" }
-  | { type: "new_round"; session: SessionState; dishes: import("./food-data").Dish[] }
+  | { type: "new_round"; session: SessionState; dishes: DeckPayload }
   | { type: "error"; message: string }
   | { type: "pong" };
+
+// From here on the screen and reducer only see the original, ordered cards.
+export function readRoomMessage(raw: string): WsMessage {
+  const message = JSON.parse(raw) as RoomMessage<WireDeck>;
+  if ("dishes" in message) return { ...message, dishes: decodeDeck(message.dishes) };
+  return message;
+}

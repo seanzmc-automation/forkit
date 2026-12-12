@@ -1,9 +1,10 @@
+import { MAX_MEMBERS_PER_SESSION } from "../shared/voting";
 import type { IncomingMessage } from "node:http";
 
 // Server-wide resource budgets to bound paid upstream Places work and protect
 // the single-process in-memory server against bursty or abusive traffic.
 export const MAX_ACTIVE_SESSIONS = 500;
-export const MAX_MEMBERS_PER_SESSION = 25;
+export { MAX_MEMBERS_PER_SESSION };
 export const MAX_MEMBER_TOKENS_PER_SESSION = MAX_MEMBERS_PER_SESSION * 4;
 
 export const MAX_WS_PAYLOAD_BYTES = 16 * 1024;

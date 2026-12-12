@@ -1,11 +1,15 @@
-# Store listings
+# Store listings · 1.0.9 DRAFT
 
-Source of truth for the App Store and Google Play listing text.
-When authorized, `npx eas-cli@latest metadata:push --non-interactive` reads [store.config.js](../store.config.js). It requires `STORE_COPYRIGHT`. Review the App Store name, subtitle, categories, `## Version` section of `app-store.md`, iPhone screenshots and video preview manifest before sending.
+**Local review only.** Keep the public 1.0.8 listing and all live metadata intact. No upload, submission or release. The new controls, images and wording require the 1.0.9 candidate. The config rejects mismatched platform versions and older targets.
 
-Keep all `PREVIEWS` entries. Check staged files in `store/previews/` and the manual iPhone Duo instructions in `store.config.js`. A missing local file and an omitted display type can have different effects on live media.
+- **Apple** — In a future authorized handoff, use the [new iOS version](https://developer.apple.com/help/app-store-connect/update-your-app/create-a-new-version/) for 1.0.9 in Prepare for Submission. Verify the exact version and inherited media before editing. EAS can repurpose a different editable version. Never target the live page, use a live edit option or change app-level fields as part of draft review.
+- **Google Play** — Keep the draft files offline. [Listings span tracks](https://support.google.com/googleplay/android-developer/answer/9859152?hl=en), even if the build is only in testing. Coordinate the listing with 1.0.9 availability.
 
-Review listing changes in the same PR as the app changes. Enter TestFlight text, review details, privacy labels and Google Play listing text in the consoles by hand.
+Keep the release hold in place. [store.config.js](../store.config.js) reads the Apple listing, four screenshot sets and four preview paths. Copyright comes from `STORE_COPYRIGHT`. The iOS and Android descriptions assume a deployed browser guest bundle, compatible room server and the full recipe-sharing candidate. Shorten the promises if any of those features are deferred. Revisit [other user content and moderation](review-and-privacy.md#age-rating) before sharing personal text outside local review.
+
+Inspect without contacting a store by running `node store/check-lengths.js` and `STORE_COPYRIGHT="Local review" node -e 'console.dir(require("./store.config.js").apple.info["en-US"].previews)'`. TestFlight, reviewer instructions, app privacy, Play metadata, Data safety, custom pages and split tests are separate console tasks. Never use a metadata push as a dry run. The command can create a store version and delete live media before uploading replacements.
+
+Review listing changes with the app in one PR. Preserve every `PREVIEWS` entry, including the manual Duo slot. Check the name, subtitle, categories, version text and device media together. A missing file and an omitted display type can have different effects on live media.
 
 | File | What's in it |
 | --- | --- |
@@ -26,7 +30,7 @@ Review listing changes in the same PR as the app changes. Enter TestFlight text,
 
 ## Screenshots
 
-All four galleries were captured on December 12, 2026 from local 1.0.8 (1) Release builds with the mode switcher from #145. The iPhone 18 Pro, iPhone 18 Pro Max, iPhone Duo cover display and Android emulator each use their native layouts. The final screenshot in each gallery shows step 3 of the tour. Use the opaque PNGs in filename order.
+These are local Expo Go drafts from app revision `2de079d` on December 12, 2026. Each folder uses its own display. No native release was built. The iPad status strip above the app was neutralized to exclude Expo Go. Use opaque PNGs in filename order. Confirm every screen against the standalone build, including the Duo toolbar, all four iPad orientations and portrait phone behavior.
 
 Leave the launch splash out of the store galleries. Apple guideline 2.3.3 says screenshots must show the app in use, not merely the splash screen, and Google Play asks for screenshots of the actual in-app experience. Mention a new splash in the release notes instead.
 
@@ -35,8 +39,25 @@ Leave the launch splash out of the store galleries. Apple guideline 2.3.3 says s
 | [iPhone large](screenshots/iphone-1320x2868/) | 1320 × 2868 | Recipes, Dine Out, Friends, group match, restaurant match actions, tutorial |
 | [iPhone medium](screenshots/iphone-1206x2622/) | 1206 × 2622 | Same six views |
 | [iPhone Duo](screenshots/iphone-duo/) | 1398 × 2034 (cover display) | Same six views |
+| [iPad Pro 13-inch](screenshots/ipad-2064x2752/) | 2064 × 2752 | Same six views, using the tablet layout |
 | [Google Play phone](screenshots/play/) | 1080 × 1920 | Recipes, ingredients, Your likes, Dine Out, Friends, group match, restaurant match actions, tutorial |
 
-For retakes, use sample places in Dine Out. A sample match shows a notice instead of the restaurant actions, so the restaurant match actions view (`05-head-out-or-order-in.png` on iPhone, `07-head-out-or-order-in.png` on Play) opens `/match` directly with the made-up Bella Napoli dish plus a placeholder `placeId`, `phone` and `website`. Use an isolated capture build to set the card order and open this route. Keep fixtures and any changes to link handling out of the shipping app. For Friends and the match, use a local Cook In room with two members who like the same recipe. Dismiss system permission prompts before capture. Render the Play feature graphic again when the swipe or match image changes.
+For retakes, use sample places in Dine Out. A sample match shows a notice instead of the restaurant actions, so the restaurant match actions view (`05-head-out-or-order-in.png` on Apple devices, `07-head-out-or-order-in.png` on Play) opens `/match` directly with the made-up Bella Napoli dish plus a placeholder `placeId`, `phone` and `website`. Use an isolated capture build to set the card order and open this route. Keep fixtures and any changes to link handling out of the shipping app. For Friends and the match, use a local Cook In room with two members who like the same recipe. Dismiss system permission prompts before capture. Render the Play feature graphic again when the swipe or match image changes.
+
+## Preview handoff
+
+Stage the files below from the matching 1.0.9 draft in the private library under `6 App & Store/Store Listing Previews` into the ignored `store/previews/` folder when ready. Each cut is 26 seconds at 30 fps. The poster is frame 120 at four seconds. The App Store cuts retain native control size. The larger switch is an editorial cue in the marketing film only.
+
+| Screenshot set | Preview type | File | Video |
+| --- | --- | --- | --- |
+| APP_IPHONE_67 | IPHONE_67 | `1.0.9-swipe-iphone-max.mp4` | 886 × 1920 |
+| APP_IPHONE_61 | IPHONE_61 | `1.0.9-swipe-iphone.mp4` | 886 × 1920 |
+| APP_IPHONE_DUO | IPHONE_DUO | `1.0.9-swipe-duo.mp4` | 886 × 1920, full cover with margins |
+| APP_IPAD_PRO_3GEN_129 | IPAD_PRO_3GEN_129 | `1.0.9-swipe-ipad.mp4` | 1200 × 1600 |
+
+- Verify the actual [screenshot slots](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) and [preview sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/app-preview-specifications/) in [Media Manager](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-your-app-store-assets/). The public U.S. phone gallery on December 12 showed Friends last. The candidate puts it third, before the match. Public pages do not expose all console variants.
+- EAS CLI 28.2.0 handles screenshots by set but skips unknown preview types, including Duo. Retain the Duo key to protect any live preview. A separate smaller `1.0.9-swipe-duo-web.mp4` is a browser review fallback. Prefer the full-bitrate export for submission and check manual acceptance first.
+- A missing preview file skips that replacement. An omitted preview type can cause deletion. A different filename or file size can replace every clip in that set. Screenshots absent from a configured set can be removed. Export and compare every locale, poster, alternate preview and custom page before any future write. Keep the previous files and order for rollback.
+- The [Play preview](https://support.google.com/googleplay/android-developer/answer/9866151?hl=en) uses a YouTube link. The phone and tablet-density recordings are separate review drafts. Check listing variants, the actual tablet track and the selected video before publication.
 
 Outside the stores, the website's Replay launch section plays the app's own splash files (`assets/images/splash-*.webp`), so there is no separate launch capture to retake.

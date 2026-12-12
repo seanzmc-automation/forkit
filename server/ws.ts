@@ -1,4 +1,6 @@
 import type { Server } from "node:http";
+import { validGroupSize } from "../shared/voting";
+import { encodeDeck } from "../shared/menu-deck";
 import { WebSocketServer } from "ws";
 import {
   clientIpFromIncoming,
@@ -11,7 +13,7 @@ import {
   WS_MESSAGES_PER_WINDOW,
   WS_WINDOW_MS,
 } from "./limits";
-import { checkForMatch, dealDeck, replayedSwipes, roundFinished } from "./matching";
+import { checkForMatch, dealDeck, mayVoteOn, replayedSwipes, roundFinished } from "./matching";
 import { isAllowedWebSocketOrigin, resolveAllowedOrigins, resolvePublicOrigin } from "./origin";
 import { dealNextRound } from "./places";
 import { matchPushTarget } from "./push";
@@ -21,6 +23,7 @@ import {
   assignMemberAlias,
   broadcastSwipeCount,
   broadcastToSession,
+  canReopenPersonalMatch,
   getSessionState,
   isValidReconnectToken,
   leaveSession,
@@ -138,6 +141,20 @@ export function attachWebSocket(
             return;
           }
 
+          if (session.shortlist && session.dishes.some(dish => dish.notes)) {
+            if (msg.supportsPersonalRecipes !== true || !isValidReconnectToken(msg.reconnectToken)) {
+              ws.send(JSON.stringify({ type: "error", message: "Update ForkIt or use the browser invite for personal recipes." }));
+              return;
+            }
+            // A link can join an open vote. After a personal match, only the
+            // original seats (including backgrounded phones) can recover it.
+            if (session.status === "matched" && session.matchedDish?.notes &&
+              !canReopenPersonalMatch(session, msg.userId, msg.reconnectToken)) {
+              failedLookupLimiter.record(clientIp);
+              ws.send(JSON.stringify({ type: "error", message: "This vote ended. Reopen it on the device you used." }));
+              return;
+            }
+          }
           if (session.status === "matched") {
             ws.send(
               JSON.stringify({
@@ -161,7 +178,7 @@ export function attachWebSocket(
           }
 
           const existing = session.members.get(msg.userId);
-          const storedToken = existing?.reconnectToken ?? session.memberTokens.get(msg.userId);
+          const storedToken = existing?.reconnectToken ?? session.memberTokens.get(msg.userId)?.token;
           if (existing) {
             const allowed =
               existing.ws === ws
@@ -229,6 +246,7 @@ export function attachWebSocket(
             name,
             ws,
             supportsSwipeCounts: msg.supportsSwipeCounts === true,
+            supportsMenuDeck: msg.supportsMenuDeck === true,
             swipes,
             reconnectToken,
           });
@@ -242,7 +260,7 @@ export function attachWebSocket(
             JSON.stringify({
               type: "joined",
               session: getSessionState(session),
-              dishes: session.dishes,
+              dishes: encodeDeck(session.dishes, msg.supportsMenuDeck === true),
               isHost: session.hostId === memberId,
             })
           );
@@ -287,6 +305,17 @@ export function attachWebSocket(
             session: getSessionState(session),
             dishes: session.dishes,
           });
+        } else if (msg.type === "set_group_size") {
+          const session = sessions.get(sessionCode);
+          if (
+            !session || session.status !== "swiping" || session.refreshing ||
+            session.hostId !== memberId || session.members.get(memberId)?.ws !== ws ||
+            msg.round !== session.round || (msg.expectedCount !== null && !validGroupSize(msg.expectedCount))
+          ) return;
+          session.expectedCount = msg.expectedCount ?? undefined;
+          // A snapshot also updates older clients without a new message type.
+          broadcastToSession(session, { type: "member_joined", session: getSessionState(session) });
+          if (checkForMatch(session)) announceMatch(session);
         } else if (msg.type === "swipe") {
           const session = sessions.get(sessionCode);
           if (!session || session.status !== "swiping" || session.refreshing) return;
@@ -297,7 +326,7 @@ export function attachWebSocket(
           const member = session.members.get(memberId);
           if (!member || member.ws !== ws) return;
           if (msg.vote !== "like" && msg.vote !== "pass") return;
-          if (!session.dishes.some((dish) => dish.id === msg.dishId)) return;
+          if (!mayVoteOn(session, member, msg.dishId)) return;
           const previous = member.swipes[msg.dishId];
           if (previous === msg.vote) return;
           member.swipes[msg.dishId] = msg.vote;

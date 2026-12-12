@@ -2,7 +2,7 @@
   "expo": {
     "name": "ForkIt",
     "slug": "forkit",
-    "version": "1.0.8",
+    "version": "1.0.9",
     "runtimeVersion": {
       "policy": "fingerprint"
     },
@@ -11,9 +11,9 @@
     "scheme": "forkit",
     "userInterfaceStyle": "dark",
     "ios": {
-      "version": "1.0.8",
+      "version": "1.0.9",
       "icon": "./assets/images/AppIcon.icon",
-      "supportsTablet": false,
+      "supportsTablet": true,
       "bundleIdentifier": "com.seandm.forkit",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -28,6 +28,14 @@
         "NSPrivacyCollectedDataTypes": [
           {
             "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePreciseLocation",
+            "NSPrivacyCollectedDataTypeLinked": true,
+            "NSPrivacyCollectedDataTypeTracking": false,
+            "NSPrivacyCollectedDataTypePurposes": [
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
+            ]
+          },
+          {
+            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherUserContent",
             "NSPrivacyCollectedDataTypeLinked": true,
             "NSPrivacyCollectedDataTypeTracking": false,
             "NSPrivacyCollectedDataTypePurposes": [

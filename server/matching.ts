@@ -1,4 +1,5 @@
 import type { Deck, Dish, Meal, SessionMode } from "../lib/food-data";
+import { cardKey, groupCards, likesNeeded, winnerKey } from "../shared/voting";
 
 export interface MatchableMember {
   id: string;
@@ -7,6 +8,7 @@ export interface MatchableMember {
 
 export interface MatchableSession {
   mode: SessionMode;
+  expectedCount?: number;
   deck?: Deck;
   dishes: Dish[];
   members: Map<string, MatchableMember>;
@@ -26,136 +28,94 @@ export function pickRandom<T>(arr: T[], count: number): T[] {
 }
 
 export function checkForMatch(session: MatchableSession): boolean {
-  const memberCount = session.members.size;
-  // Strict majority: more than half, not half. Math.ceil(n / 2) let exactly
-  // half decide on every even group size — in a 2-person session a single
-  // like ended the game before the other person had voted at all.
-  const majority = Math.max(2, Math.floor(memberCount / 2) + 1);
-
-  if (session.mode === "cook-in") {
-    const dishLikes = new Map<string, { dish: Dish; likers: Set<string> }>();
-
-    session.members.forEach((member) => {
-      Object.entries(member.swipes).forEach(([dishId, vote]) => {
-        if (vote === "like") {
-          const dish = session.dishes.find((d) => d.id === dishId);
-          if (!dish) return;
-          if (!dishLikes.has(dishId)) {
-            dishLikes.set(dishId, { dish, likers: new Set() });
-          }
-          dishLikes.get(dishId)!.likers.add(member.id);
-        }
-      });
-    });
-
-    for (const [, { dish, likers }] of dishLikes) {
-      if (likers.size >= majority) {
-        session.status = "matched";
-        session.matchedRestaurant = dish.name;
-        session.matchedDish = dish;
-        return true;
+  if (session.status !== "swiping") return false;
+  const majority = likesNeeded(session.members.size, session.expectedCount);
+  if (majority > session.members.size) return false;
+  // Each person counts once per winner, even in a by-dish deck. Pick an
+  // actual liked dish to show. Resolve ties independently of join/replay order.
+  const choices = new Map<string, { voters: Set<string>; dish: Dish; likes: number }>();
+  for (const dish of session.dishes) {
+    const key = winnerKey(dish);
+    let likes = 0;
+    for (const member of session.members.values()) {
+      if (member.swipes[dish.id] !== "like") continue;
+      let choice = choices.get(key);
+      if (!choice) {
+        choice = { voters: new Set(), dish, likes: 0 };
+        choices.set(key, choice);
       }
-    }
-
-    return false;
-  }
-
-  const restaurantLikes = new Map<string, Set<string>>();
-  const dishMatches = new Map<string, { dish: Dish; likers: Set<string> }>();
-
-  session.members.forEach((member) => {
-    Object.entries(member.swipes).forEach(([dishId, vote]) => {
-      if (vote === "like") {
-        const dish = session.dishes.find((d) => d.id === dishId);
-        if (!dish) return;
-
-        if (!restaurantLikes.has(dish.restaurant)) {
-          restaurantLikes.set(dish.restaurant, new Set());
-        }
-        restaurantLikes.get(dish.restaurant)!.add(member.id);
-
-        if (!dishMatches.has(dishId)) {
-          dishMatches.set(dishId, { dish, likers: new Set() });
-        }
-        dishMatches.get(dishId)!.likers.add(member.id);
-      }
-    });
-  });
-
-  for (const [restaurant, likers] of restaurantLikes) {
-    if (likers.size >= majority) {
-      let bestDish: Dish | undefined;
-      let bestLikers = 0;
-
-      dishMatches.forEach(({ dish, likers: dl }) => {
-        if (dish.restaurant === restaurant && dl.size > bestLikers) {
-          bestDish = dish;
-          bestLikers = dl.size;
-        }
-      });
-
-      if (bestDish) {
-        session.status = "matched";
-        session.matchedRestaurant = restaurant;
-        session.matchedDish = bestDish;
-        return true;
+      choice.voters.add(member.id);
+      ++likes;
+      if (likes > choice.likes || (likes === choice.likes && dish.id < choice.dish.id)) {
+        choice.likes = likes;
+        choice.dish = dish;
       }
     }
   }
-
-  return false;
+  const winner = [...choices.values()].filter(item => item.voters.size >= majority)
+    .sort((a, b) => b.voters.size - a.voters.size || a.dish.id.localeCompare(b.dish.id))[0];
+  if (!winner) return false;
+  session.status = "matched";
+  session.matchedRestaurant = session.mode === "cook-in" ? winner.dish.name : winner.dish.restaurant;
+  session.matchedDish = winner.dish;
+  return true;
 }
 
 // Swipes a reconnecting swipe screen replays in its join. Only votes on this
 // room's dishes count; anything else in the message is ignored.
 export function replayedSwipes(
-  session: Pick<MatchableSession, "status" | "dishes">,
+  session: Pick<MatchableSession, "status" | "dishes" | "deck">,
   raw: unknown
 ): Record<string, "like" | "pass"> {
   const swipes: Record<string, "like" | "pass"> = {};
   if (session.status !== "swiping" || !raw || typeof raw !== "object") return swipes;
+  const known = new Map(session.dishes.map(dish => [dish.id, cardKey(dish, session.deck === "dishes")]));
+  const seen = new Set<string>();
   for (const [dishId, vote] of Object.entries(raw)) {
-    if ((vote === "like" || vote === "pass") && session.dishes.some((d) => d.id === dishId)) {
-      swipes[dishId] = vote;
-    }
+    const key = known.get(dishId);
+    if (key === undefined || seen.has(key) || (vote !== "like" && vote !== "pass")) continue;
+    swipes[dishId] = vote;
+    seen.add(key);
   }
   return swipes;
 }
 
-// Which card a dish is on in a deck dealt by place: its restaurant's (sample
-// restaurants have no placeId), or its own for a cook-in recipe.
-export const placeKey = (d: Dish) => (d.mode === "cook-in" ? d.id : (d.placeId ?? d.restaurant));
+// Prevent a second vote on a different dish on an already-swiped card.
+// A user can undo the first vote before choosing a different dish.
+export function mayVoteOn(session: Pick<MatchableSession, "deck" | "dishes">, member: MatchableMember, dishId: string) {
+  const dish = session.dishes.find(item => item.id === dishId);
+  if (!dish) return false;
+  if (session.deck === "dishes" || dish.mode === "cook-in") return true;
+  const place = winnerKey(dish);
+  return !session.dishes.some(other => other.id !== dishId && winnerKey(other) === place &&
+    Object.hasOwn(member.swipes, other.id));
+}
 
 // How many cards the deck has: one per dish in a dish deck, one per
 // restaurant in a place deck (the app shows a place's dishes together), one
 // per recipe in cook-in.
 export function cardCount(session: Pick<MatchableSession, "deck" | "dishes">): number {
   if (session.deck === "dishes") return session.dishes.length;
-  return new Set(session.dishes.map(placeKey)).size;
+  return new Set(session.dishes.map(winnerKey)).size;
 }
 
 // Everyone still in the room has swiped every card (each swipe is one card),
 // and nothing matched.
 export function roundFinished(
-  session: Pick<MatchableSession, "status" | "deck" | "dishes" | "members">
+  session: Pick<MatchableSession, "status" | "deck" | "dishes" | "members" | "expectedCount">
 ): boolean {
   const cards = cardCount(session);
   return (
     session.status === "swiping" &&
-    session.members.size > 0 &&
-    [...session.members.values()].every((m) => Object.keys(m.swipes).length >= cards)
+    session.members.size >= (session.expectedCount ?? 1) &&
+    [...session.members.values()].every((m) => Object.keys(replayedSwipes(session, m.swipes)).length === cards)
   );
 }
 
 // The places in a shuffled order, each with its dishes in their order.
 function shuffledPlaces(dishes: Dish[]): Dish[][] {
-  const byPlace = new Map<string, Dish[]>();
-  for (const dish of dishes) {
-    const key = placeKey(dish);
-    if (!byPlace.has(key)) byPlace.set(key, []);
-    byPlace.get(key)!.push(dish);
-  }
-  return pickRandom([...byPlace.values()], byPlace.size);
+  const places = groupCards(dishes, false);
+  return pickRandom(places, places.length);
 }
 
 // Whether dishes still to deal can go out with no place twice in a row when

@@ -1,15 +1,19 @@
 import React, { useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Linking, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Text, useTabletLayout } from "@/components/Reading";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Colors from "@/constants/colors";
 import { SheetButton, sheetStyles as s } from "./SwipeSheet";
 import { VersionLabel } from "./VersionLabel";
+import { likesNeeded, MAX_MEMBERS_PER_SESSION } from "@/shared/voting";
 import { getApiUrl } from "@/lib/query-client";
 import type { SessionState } from "@/lib/websocket";
 
 export function SessionPanel({
   session,
+  expected,
+  canInvite,
   shared,
   connected,
   userId,
@@ -18,6 +22,8 @@ export function SessionPanel({
   busy,
   onRerollAlias,
   onInvite,
+  personalNames,
+  onSetSize,
   onJoin,
   onLeave,
   onHelp,
@@ -26,6 +32,8 @@ export function SessionPanel({
   tourTarget,
 }: {
   session: SessionState | null;
+  expected: number | null | undefined;
+  canInvite: boolean;
   shared: boolean;
   connected: boolean;
   userId: string;
@@ -33,7 +41,9 @@ export function SessionPanel({
   count: number;
   busy: boolean;
   onRerollAlias: () => void;
-  onInvite: () => void;
+  onInvite: (consent: boolean) => void;
+  personalNames: string[];
+  onSetSize: (expectedCount: number | null) => boolean;
   onJoin: (code: string) => void;
   onLeave: () => void;
   onHelp: () => void;
@@ -41,27 +51,46 @@ export function SessionPanel({
   onClose: () => void;
   tourTarget?: React.Ref<React.ComponentRef<typeof View>>;
 }) {
+  const tablet = useTabletLayout();
+  const [confirm, setConfirm] = useState(false);
   const [joining, setJoining] = useState(false);
   const [code, setCode] = useState("");
+  const [draft, setDraft] = useState<number | null>();
+  const members = session?.members.length ?? 0;
+  const size = Math.max(members, (draft === undefined ? expected : draft) ?? 0);
+  const editable = !session || (session.hostId === userId && session.status === "swiping" && expected !== undefined);
+  const canSetSize = !busy && (!session || connected);
   const valid = /^[A-Z0-9]{4,8}$/.test(code.trim().toUpperCase());
   const me = session?.members.find((m) => m.id === userId);
+  function saveSize() {
+    if (draft !== undefined && onSetSize(draft)) setDraft(undefined);
+  }
+  if (confirm && !shared && personalNames.length) return <>
+    <Text style={s.label}>Share these personal recipes?</Text>
+    {personalNames.map((name, index) => <Text key={index} style={s.secondary}>• {name}</Text>)}
+    <Text style={s.secondary}>Anyone with the code can join the vote and see the names, servings, ingredients and steps. ForkIt keeps a copy until the room expires. Edits on your device won’t change it.</Text>
+    <Text style={s.secondary}>Only share recipes you can share. Leave out private details.</Text>
+    <SheetButton label="Share recipes and invite" primary disabled={busy} onPress={() => onInvite(true)} />
+    <SheetButton label="Keep private" disabled={busy} onPress={() => setConfirm(false)} />
+  </>;
   return (
     <>
       {shared && session?.members.some((m) => m.id === userId) && (
         <>
           <Text style={s.label}>Room code</Text>
-          <Text selectable style={styles.code}>
+          <Text selectable style={styles.code} maxFontSizeMultiplier={1.6}>
             {session.code}
           </Text>
         </>
       )}
-      <SheetButton
+      {canInvite ? <SheetButton
         ref={tourTarget}
+        cue
         primary
         label={shared ? "Share invite" : "Invite a friend"}
-        onPress={onInvite}
-        disabled={busy || (shared && !connected)}
-      />
+        onPress={() => personalNames.length ? setConfirm(true) : onInvite(false)}
+        disabled={busy || (shared && !connected) || (editable && draft !== undefined)}
+      /> : <Text style={s.secondary}>Find places first to share a restaurant deck.</Text>}
       <View pointerEvents={tourTarget ? "none" : "auto"} aria-hidden={!!tourTarget}
         importantForAccessibility={tourTarget ? "no-hide-descendants" : "auto"} style={styles.fields}>
         {!shared &&
@@ -80,18 +109,63 @@ export function SessionPanel({
                   if (valid && !busy) onJoin(code);
                 }}
                 returnKeyType="go"
-                style={s.input}
+                style={[s.input, tablet && { fontSize: 20 }]}
               />
               <SheetButton label="Join and swipe" disabled={busy || !valid} onPress={() => onJoin(code)} />
             </>
           ) : (
-            <SheetButton label="Join with a code" onPress={() => setJoining(true)} disabled={busy} />
+            <SheetButton label="Join with a code" onPress={() => { setDraft(undefined); setJoining(true); }} disabled={busy} />
           ))}
+        {canInvite && !joining && !tourTarget && (editable || !!expected) && (
+          <View style={styles.plan}>
+            {editable && draft !== undefined ? (
+              <>
+                <Text style={s.label}>How many, including you?</Text>
+                <View style={styles.stepper}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="One fewer person"
+                    style={styles.step} disabled={!draft || draft <= 2} onPress={() => setDraft(Math.max(2, (draft ?? 2) - 1))}>
+                    <Ionicons name="remove" size={21} color={!draft || draft <= 2 ? Colors.textSecondary : Colors.accent} />
+                  </Pressable>
+                  <Text accessibilityLiveRegion="polite" style={s.label}>{draft ? draft + " people" : "Automatic"}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel="One more person"
+                    style={styles.step} disabled={draft === MAX_MEMBERS_PER_SESSION}
+                    onPress={() => setDraft(Math.min(MAX_MEMBERS_PER_SESSION, (draft ?? Math.max(1, members)) + 1))}>
+                    <Ionicons name="add" size={21} color={draft === MAX_MEMBERS_PER_SESSION ? Colors.textSecondary : Colors.accent} />
+                  </Pressable>
+                </View>
+                <Text style={s.secondary}>
+                  {likesNeeded(size)} likes needed{draft ? " for a group of " + size : " based on who joins"}.
+                  {members > (draft ?? members) ? " Everyone who joined still counts." : ""}
+                  {likesNeeded(size) < likesNeeded(members, expected) ? " Saving may decide the match now." : ""}
+                </Text>
+                <SheetButton label="Save group size" onPress={saveSize} disabled={!canSetSize} />
+                <View style={styles.links}>
+                  <Pressable accessibilityRole="button" onPress={() => setDraft(null)} style={styles.link}>
+                    <Text style={s.link}>Use automatic</Text>
+                  </Pressable>
+                  <Pressable accessibilityRole="button" onPress={() => setDraft(undefined)} style={styles.link}>
+                    <Text style={s.link}>Cancel</Text>
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <>
+                {editable && <Pressable accessibilityRole="button" disabled={!canSetSize}
+                  style={styles.stepper} onPress={() => setDraft(expected ?? Math.max(4, members))}>
+                  <Text style={s.label}>Group size</Text>
+                  <Text style={s.link}>{expected ?? "Automatic"}  ›</Text>
+                </Pressable>}
+                {expected ? <Text style={s.secondary}>{likesNeeded(size)} likes needed for a group of {size}.{shared ? ` ${members} joined.` : ""}</Text>
+                  : !shared && <Text style={s.secondary}>Expecting more friends? Set a size before inviting.</Text>}
+              </>
+            )}
+          </View>
+        )}
         {shared && me ? (
           <>
             <Text style={s.label}>Your alias</Text>
             <View style={styles.aliasRow}>
-              <Text numberOfLines={1} style={styles.aliasName}>
+              <Text numberOfLines={2} style={styles.aliasName}>
                 {me.name}
               </Text>
               <Pressable
@@ -109,13 +183,7 @@ export function SessionPanel({
               </Pressable>
             </View>
           </>
-        ) : (
-          !shared && (
-            <Text style={s.secondary}>
-              You’ll get a fun food alias when you join a room, and you can reroll it anytime.
-            </Text>
-          )
-        )}
+        ) : null}
         {shared && session && (
           <>
             <Text style={s.label}>Members ({session.members.length})</Text>
@@ -132,7 +200,9 @@ export function SessionPanel({
                 </Text>
               </View>
             ))}
-            <Text style={s.secondary}>Your votes are private. A match needs at least two people to agree.</Text>
+            <Text style={s.secondary}>
+              Your votes are private. {expected ? "Match on the same" : `${likesNeeded(members)} people must like the same`} {session.mode === "cook-in" ? "recipe" : "restaurant, even with different dishes"}.
+            </Text>
           </>
         )}
         {shared && <SheetButton label="Leave group" onPress={onLeave} disabled={busy} />}
@@ -167,9 +237,13 @@ export function SessionPanel({
 
 const styles = StyleSheet.create({
   fields: { gap: 12 },
+  plan: { gap: 5 },
+  stepper: { minHeight: 44, flexWrap: "wrap", gap: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  step: { minWidth: 48, minHeight: 44, borderRadius: 12, backgroundColor: Colors.surfaceElevated, justifyContent: "center", alignItems: "center" },
   code: { fontSize: 30, color: Colors.accent, letterSpacing: 5, fontFamily: "Poppins_700Bold" },
   aliasRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
@@ -180,7 +254,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     minHeight: 48,
   },
-  aliasName: { flex: 1, color: Colors.text, fontFamily: "Poppins_600SemiBold", fontSize: 16 },
+  aliasName: { flex: 1, minWidth: "40%", color: Colors.text, fontFamily: "Poppins_600SemiBold", fontSize: 16 },
   rerollButton: {
     flexDirection: "row",
     alignItems: "center",
