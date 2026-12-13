@@ -1,0 +1,124 @@
+name: Native production builds
+run-name: Native ${{ inputs.platform }} • submit = ${{ inputs.submit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to build
+        required: true
+        type: choice
+        options: [android, ios, all]
+      submit:
+        description: Submit to TestFlight or Google Play closed testing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-production-builds
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'seanzmc/forkit' && github.ref == 'refs/heads/main'
+    environment: production
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: ${{ fromJSON(inputs.platform == 'all' && '["ios","android"]' || format('["{0}"]', inputs.platform)) }}
+    runs-on: ${{ matrix.platform == 'ios' && 'xcode-27' || 'ubuntu-latest' }}
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      BINARY: ${{ matrix.platform == 'ios' && 'ForkIt.ipa' || 'ForkIt.aab' }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Check release versions
+        run: |
+          node <<'NODE'
+          const { version, ios } = require('./app.json').expo;
+          if (!require('./scripts/version.cjs').parseSemver(version) || version !== ios?.version) {
+            throw new Error('app.json version and ios.version must match (major.minor.patch)');
+          }
+          NODE
+
+      - name: Select Xcode 27.1 (EAS SDK 58)
+        if: matrix.platform == 'ios'
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_27.1.app/Contents/Developer
+          xcodebuild -version | grep -Fx 'Xcode 27.1'
+
+      - name: Free space for Gradle and the Android NDK
+        if: matrix.platform == 'android'
+        run: |
+          if [ "$(df -Pk "$RUNNER_TEMP" | awk 'NR == 2 {print $4}')" -lt 20971520 ]; then
+            sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          fi
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - run: npm ci
+
+      # Secret file variables on EAS are unavailable to local builds.
+      - name: Prepare Android Firebase config
+        if: matrix.platform == 'android'
+        env:
+          FIREBASE_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const { FIREBASE_JSON, RUNNER_TEMP, GITHUB_ENV } = process.env;
+          const file = RUNNER_TEMP + '/google-services.json';
+          const app = require('./app.json').expo.android.package;
+          let config;
+          try {
+            config = JSON.parse(FIREBASE_JSON);
+          } catch {
+            // JSON parse errors can include part of the secret.
+            throw new Error('Missing or invalid GOOGLE_SERVICES_JSON');
+          }
+          if (!config?.client?.some(c => c.client_info?.android_client_info?.package_name === app)) {
+            throw new Error('No Firebase Android client for ' + app);
+          }
+          fs.writeFileSync(file, FIREBASE_JSON, { mode: 0o600 });
+          fs.appendFileSync(GITHUB_ENV, 'GOOGLE_SERVICES_JSON=' + file + '\n');
+          NODE
+
+      - name: Build locally
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_LOCAL_BUILD_WORKINGDIR: ${{ runner.temp }}/eas-local
+        run: |
+          : "${EXPO_TOKEN:?Missing EXPO_TOKEN}"
+          npx eas-cli@latest build --platform "$PLATFORM" --profile production \
+            --local --non-interactive --freeze-credentials --output "$RUNNER_TEMP/$BINARY"
+          test -s "$RUNNER_TEMP/$BINARY"
+
+      - name: Submit this build
+        if: inputs.submit
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          npx eas-cli@latest submit --platform "$PLATFORM" --profile production \
+            --path "$RUNNER_TEMP/$BINARY" --non-interactive
+
+      - name: Remove credentials, build workspace and binary
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/google-services.json" "$RUNNER_TEMP/$BINARY"
+          rm -rf "$RUNNER_TEMP/eas-local"

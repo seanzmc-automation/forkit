@@ -37,6 +37,12 @@ Push a `v*` tag to build and submit both apps, or trigger `.eas/workflows/produc
 
 Android builds: `npx eas-cli@latest build --profile production --platform android` (AAB; EAS holds the upload keystore). Google rejects API uploads for an app's first release, so upload the first AAB by hand in Play Console; after that `--auto-submit` (and the builds workflow) sends it to the closed testing track (`alpha`, testers = the `forkit-testers@googlegroups.com` Google Group) and rolls it out after Google review (`releaseStatus: "completed"`; Play allows only `draft` until an app's first release is rolled out by hand, which happened 2026-10-21) via `submit.production.android` in eas.json, using the Play service-account key stored on EAS (`npx eas-cli@latest credentials -p android` → Google Service Account → key for submissions). Never commit the key; `play-service-account.json` stays gitignored. Android push needs Firebase (see `GOOGLE_SERVICES_JSON` in [environment.md](environment.md)).
 
+## Manual GitHub native builds
+
+Use [Native production builds](../.github/workflows/native-builds.yml) when EAS workflow minutes run out or the cloud queue is long. Protect the GitHub `production` environment with a required reviewer and set its secrets `EXPO_TOKEN` and `GOOGLE_SERVICES_JSON` (raw Android Firebase JSON).
+
+In Actions → Native production builds → Run workflow, choose `main` and `android`, `ios` or `all`. Enable `submit` to send each successful build to Play closed testing (`alpha`) or TestFlight. Add iOS builds to **Friends** manually. Even with submission off, builds consume remote build numbers. The runner deletes the binaries, and EAS `get-build` cannot see local builds. A later tag can build again.
+
 ## Cutting a release
 
 A store release starts with one PR. Merge, tagging, uploads and submissions require authorization for those actions.
