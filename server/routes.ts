@@ -136,7 +136,6 @@ export async function registerRoutes(
       }
       if (Number.isFinite(radius) && radius > 0) {
         const radiusMeters = Math.min(Math.max(radius, 500), MAX_RADIUS_METERS);
-        console.log(`Fetching ${meal} restaurants within ${radiusMeters}m`);
         ({ dishes, sample } = await fetchNearbyRestaurants(
           lat,
           lng,
@@ -146,7 +145,6 @@ export async function registerRoutes(
           undefined,
           clientIp
         ));
-        console.log(`Found ${dishes.length} dishes from nearby restaurants`);
         if (!sample) search = { lat, lng, radius: radiusMeters, meal, when };
       } else {
         dishes = shuffleDishes(meal);

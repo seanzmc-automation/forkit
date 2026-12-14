@@ -11,8 +11,11 @@ import { isUsAddress, withMenuArtwork } from "../shared/menu-art";
 import { safeGoogleMapsUrl, safeWebUrl } from "../shared/safe-url";
 
 const GOOGLE_API_KEY = process.env.GOOGLE_PLACES_API_KEY || "";
+const DINE_OUT_DIAGNOSTICS = process.env.DINE_OUT_DIAGNOSTICS === "true";
 const PLACES_API_BASE = "https://places.googleapis.com/v1";
 const PLACES_SEARCH_TIMEOUT_MS = 10_000;
+const PLACES_PAGE_SIZE = 20;
+const TARGET_RESTAURANTS = 10;
 
 // Each new round of a dine-out room searches this much farther out (up to
 // Places' 50 km limit), so it has places the last round didn't.
@@ -199,10 +202,57 @@ export async function fetchNearbyRestaurants(
     return { dishes: shuffleDishes(meal), sample: "lookup-failed" };
   }
 
-  const release = await acquirePlacesSlot(clientKey);
+  const startedAt = DINE_OUT_DIAGNOSTICS ? performance.now() : 0;
+  const search = { lat, lng, radius: radiusMeters, meal, when };
+  const deadline = AbortSignal.timeout(PLACES_SEARCH_TIMEOUT_MS);
+  const popular = await searchBatch(search, clientKey, exclude, deadline);
+  const popularDone = DINE_OUT_DIAGNOSTICS ? performance.now() : 0;
+  // Only a full page suggests there are more results inside this circle.
+  // Count restaurants after menu selection, not dishes or raw Places hits.
+  const extra = popular.counts?.returned === PLACES_PAGE_SIZE &&
+    popular.counts.kept < TARGET_RESTAURANTS && !deadline.aborted
+    ? await searchBatch(search, clientKey, exclude, deadline, popular.dishes)
+    : undefined;
+  const extraDone = DINE_OUT_DIAGNOSTICS && extra ? performance.now() : 0;
+  const dishes = extra ? popular.dishes.concat(extra.dishes) : popular.dishes;
+  const result = dishes.length
+    ? { dishes }
+    : { dishes: shuffleDishes(meal), sample: popular.sample };
+  if (DINE_OUT_DIAGNOSTICS) {
+    // Include queueing, filtering and menus in each phase. No query or room identifiers.
+    console.info(JSON.stringify({
+      event: "dine-out-search",
+      popular: popular.counts ?? popular.sample,
+      fastFood: extra?.counts ?? extra?.sample,
+      popularMs: Math.round(popularDone - startedAt),
+      fastFoodMs: extra ? Math.round(extraDone - popularDone) : null,
+      totalMs: Math.round(performance.now() - startedAt),
+      additionalRestaurants: extra?.counts?.kept ?? 0,
+    }));
+  }
+  return result;
+}
+
+function searchCounts(returned: number) {
+  return {
+    returned, invalid: 0, seen: 0, closed: 0, duplicate: 0, noMenu: 0, kept: 0,
+    fastFoodReturned: 0, fastFoodClosed: 0, fastFoodNoMenu: 0, fastFoodKept: 0,
+  };
+}
+
+async function searchBatch(
+  { lat, lng, radius, meal, when }: RoundSearch,
+  clientKey: string,
+  exclude: Set<string> | undefined,
+  deadline: AbortSignal,
+  previous?: Dish[]
+): Promise<{ dishes: Dish[]; counts?: ReturnType<typeof searchCounts>; sample?: SampleReason }> {
+  const supplement = previous !== undefined;
+  // Every request uses a separate budget slot. Don't queue optional work.
+  const release = await acquirePlacesSlot(clientKey, supplement ? 0 : undefined);
   if (!release) {
-    console.warn("Dine Out lookup budget exhausted, using fallback dishes");
-    return { dishes: shuffleDishes(meal), sample: "busy" };
+    console.warn("Dine Out lookup budget exhausted");
+    return { dishes: [], sample: "busy" };
   }
 
   try {
@@ -211,24 +261,23 @@ export async function fetchNearbyRestaurants(
       headers: {
         "Content-Type": "application/json",
         "X-Goog-Api-Key": GOOGLE_API_KEY,
-        // editorialSummary already bills this call at the Enterprise +
-        // Atmosphere SKU, so the phone, website, Maps URL and opening hours
-        // cost nothing extra.
+        // Only request fields used by discovery and the restaurant cards.
         "X-Goog-FieldMask":
-          "places.id,places.displayName,places.formattedAddress,places.primaryType,places.location,places.types,places.rating,places.userRatingCount,places.priceLevel,places.attributions,places.editorialSummary,places.primaryTypeDisplayName,places.googleMapsUri,places.nationalPhoneNumber,places.websiteUri,places.regularOpeningHours",
+          "places.id,places.displayName,places.formattedAddress,places.primaryType,places.location,places.types,places.rating,places.userRatingCount,places.priceLevel,places.attributions,places.businessStatus,places.primaryTypeDisplayName,places.googleMapsUri,places.nationalPhoneNumber,places.websiteUri,places.regularOpeningHours",
       },
       body: JSON.stringify({
-        includedPrimaryTypes: ["restaurant"],
-        maxResultCount: 20,
+        ...(supplement
+          ? { includedTypes: ["fast_food_restaurant"], rankPreference: "DISTANCE" }
+          : { includedPrimaryTypes: ["restaurant"], rankPreference: "POPULARITY" }),
+        maxResultCount: PLACES_PAGE_SIZE,
         locationRestriction: {
           circle: {
             center: { latitude: lat, longitude: lng },
-            radius: radiusMeters,
+            radius,
           },
         },
-        rankPreference: "POPULARITY",
       }),
-      signal: AbortSignal.timeout(PLACES_SEARCH_TIMEOUT_MS),
+      signal: deadline,
     });
 
     if (!response.ok) {
@@ -236,24 +285,33 @@ export async function fetchNearbyRestaurants(
       // coordinates included, and the privacy policy says those are never logged.
       void response.body?.cancel().catch(() => {});
       console.error(`Google Places API error: HTTP ${response.status}`);
-      return { dishes: shuffleDishes(meal), sample: response.status === 429 ? "busy" : "lookup-failed" };
+      return { dishes: [], sample: response.status === 429 ? "busy" : "lookup-failed" };
     }
 
-    const data = await response.json();
+    const { places: results = [] } = await response.json();
+    const shown = new Set(previous?.map(d => d.restaurant.trim().toLowerCase()));
+    const ids = new Set(previous?.map(d => d.placeId));
+    // One reason per rejected result, with fast food also counted as a subset.
+    const counts = searchCounts(results.length);
     // One chain per deck is a presentation choice. Keep all candidates
     // until one actually has a dish, then use only that location's details.
-    const candidates = (data.places ?? []).filter((place: {
-      id?: string; displayName?: { text?: string };
+    const places = results.filter((place: {
+      id?: string; displayName?: { text?: string }; types?: string[];
+      businessStatus?: string; regularOpeningHours?: { periods?: OpeningPeriod[] };
     }) => {
       const name = place.displayName?.text?.trim().toLowerCase();
-      return name && place.id && !exclude?.has(place.id) && !exclude?.has(name);
+      const fastFood = place.types?.includes("fast_food_restaurant");
+      if (fastFood) counts.fastFoodReturned++;
+      if (!name || !place.id) counts.invalid++;
+      else if (exclude?.has(place.id) || exclude?.has(name)) counts.seen++;
+      else if (ids.has(place.id) || shown.has(name)) counts.duplicate++;
+      else if (place.businessStatus?.startsWith("CLOSED_") ||
+        (when && !openAt(place.regularOpeningHours?.periods, when))) {
+        counts.closed++;
+        if (fastFood) counts.fastFoodClosed++;
+      } else return true;
+      return false;
     });
-    const places = candidates.filter((p: { regularOpeningHours?: { periods?: OpeningPeriod[] } }) =>
-      !when || openAt(p.regularOpeningHours?.periods, when)
-    );
-    if (!places.length) {
-      return { dishes: shuffleDishes(meal), sample: candidates.length ? "closed" : "no-restaurants" };
-    }
 
     const dishes: Dish[] = [];
     const first = new Map<string, number>();
@@ -263,7 +321,8 @@ export async function fetchNearbyRestaurants(
     }
     // Keep the previous quota ceiling. Grounding is specific to the first
     // location and must never be copied across addresses.
-    const indices = [...first.values()];
+    // Supplemental fast food uses local menus only, never extra paid menu lookups.
+    const indices = supplement ? [] : [...first.values()];
 
     // Ask Gemini (grounded in Google Maps) for real popular dishes at every
     // place that will produce cards, in parallel. Places it can't answer for
@@ -288,7 +347,7 @@ export async function fetchNearbyRestaurants(
         if (menu) grounded.set(pi, menu);
       })
     );
-    if (grounded.size > 0) {
+    if (DINE_OUT_DIAGNOSTICS && grounded.size > 0) {
       console.log(`Grounded dishes for ${grounded.size}/${places.length} places`);
     }
 
@@ -310,7 +369,7 @@ export async function fetchNearbyRestaurants(
           if (items) chainMenus.set(nameAt(pi), items);
         })
     );
-    if (chainMenusEnabled()) {
+    if (DINE_OUT_DIAGNOSTICS && chainMenusEnabled() && !supplement) {
       console.log(`Chain menu items for ${chainMenus.size}/${places.length} places`);
     }
 
@@ -318,12 +377,14 @@ export async function fetchNearbyRestaurants(
     // "American" places would otherwise all get Mac & Cheese with the same
     // example photo.
     const usedSuggestions = new Set<string>();
-    const shown = new Set<string>();
 
     for (let pi = 0; pi < places.length; pi++) {
       const place = places[pi];
       const name = nameAt(pi);
-      if (shown.has(name)) continue;
+      if (shown.has(name) || ids.has(place.id)) {
+        counts.duplicate++;
+        continue;
+      }
 
       const types = place.types || [];
       const cuisine = place.primaryTypeDisplayName?.text || extractCuisine(types);
@@ -350,9 +411,18 @@ export async function fetchNearbyRestaurants(
       const chainItems = menu || !isUsAddress(address) ? undefined
         : chainMenus.get(name) ?? curatedMenu(restaurantName, meal);
 
+      const suggestions = menu || chainItems || supplement ? null : suggestedDishesFor(types, cuisine, meal, place.primaryType);
+      if (!menu?.dishes.length && !chainItems?.length && !suggestions?.length) {
+        counts.noMenu++;
+        if (types.includes("fast_food_restaurant")) counts.fastFoodNoMenu++;
+        continue;
+      }
+      shown.add(name);
+      ids.add(place.id);
+      counts.kept++;
+      if (types.includes("fast_food_restaurant")) counts.fastFoodKept++;
+
       if (chainItems) {
-        // An empty list means the chain has no items for this meal.
-        if (chainItems.length) shown.add(name);
         chainItems.forEach((item, di) => {
           const dish = {
             ...shared,
@@ -366,11 +436,7 @@ export async function fetchNearbyRestaurants(
         continue;
       }
 
-      const suggestions = menu ? null : suggestedDishesFor(types, cuisine, meal, place.primaryType);
-      if (!menu && !suggestions) continue;
-
       const selectedDishes = menu ? menu.dishes : pickSuggestions(suggestions!, usedSuggestions);
-      if (selectedDishes.length) shown.add(name);
       selectedDishes.forEach((item, di) => {
         // Licensed examples belong only to explicitly labeled suggestions.
         const example = menu ? undefined : examplePhotoFor(item.name);
@@ -386,19 +452,18 @@ export async function fetchNearbyRestaurants(
       });
     }
 
-    if (dishes.length === 0) {
-      return { dishes: shuffleDishes(meal), sample: "no-menu" };
-    }
-
     // Each place's dishes together; the room deals them in its deck's order.
-    return { dishes };
+    return {
+      dishes, counts,
+      sample: dishes.length ? undefined : places.length ? "no-menu" : counts.closed ? "closed" : "no-restaurants",
+    };
   } catch (error) {
     // Type only: a JSON parse error's message quotes the response body.
     console.error(
       "Error fetching restaurants:",
       error instanceof Error ? error.name : typeof error
     );
-    return { dishes: shuffleDishes(meal), sample: "lookup-failed" };
+    return { dishes: [], sample: "lookup-failed" };
   } finally {
     release();
   }
@@ -431,7 +496,6 @@ export async function dealNextRound(
   const search = session.search;
   if (search) {
     const radius = Math.min(search.radius * ROUND_RADIUS_GROWTH, MAX_RADIUS_METERS);
-    console.log(`Round ${session.round + 1}: ${search.meal} restaurants within ${radius}m`);
     const { dishes, sample } = await fetchNearbyRestaurants(
       search.lat,
       search.lng,

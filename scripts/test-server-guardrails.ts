@@ -725,19 +725,129 @@ describe("queued concurrency gate and async Places slot (N3)", () => {
   });
 });
 
-describe("Dine Out artwork (#140)", () => {
+describe("Dine Out discovery and artwork", () => {
   // Places reads its keys at import. Run each fixture with providers offline.
-  function runFixture(script: string) {
-    return execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
+  function runFixture(script: string, diagnostics?: string) {
+    return execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e",
+      "const searchLogs = []; console.info = line => searchLogs.push(JSON.parse(line));\n" + script], {
       encoding: "utf8",
       env: {
         ...process.env,
         GOOGLE_PLACES_API_KEY: "test-key",
+        DINE_OUT_DIAGNOSTICS: diagnostics,
         ENABLE_GEMINI_MENU_GROUNDING: "false",
         ENABLE_SPOONACULAR_MENUS: "false",
       },
     });
   }
+
+  it("fills a sparse late dinner within 10 miles and reports each drop without identifying places", () => {
+    const out = runFixture(`
+      const { fetchNearbyRestaurants } = await import("./server/places.ts");
+      let now = 100;
+      Object.defineProperty(performance, "now", { value: () => now });
+      const place = (id, text, close = 1) => ({
+        id, displayName: { text }, formattedAddress: "Private Road, FL, USA",
+        types: ["fast_food_restaurant"],
+        regularOpeningHours: { periods: [{
+          open: { day: 1, hour: 10 }, close: { day: close === 1 ? 2 : 1, hour: close }
+        }] }
+      });
+      const popular = [
+        ...Array.from({ length: 13 }, (_, i) => place("closed"+i, "Closed"+i, 22)),
+        { ...place("temp", "KFC"), businessStatus: "CLOSED_TEMPORARILY" },
+        place("bad", ""), place("old", "Subway"), place("local", "Local Counter"),
+        ...["A", "B", "C"].map(n => ({ ...place(n, "Private Grill "+n), types: ["italian_restaurant"] }))
+      ];
+      const nearby = [
+        place("old2", "Already Shown"), place("A", "Different Name"), place("new", " private GRILL A "),
+        place("closed", "KFC", 21), place("no", "Unknown Takeout"),
+        ...["Burger King", "Taco Bell", "Wendy's", "McDonald's", "Subway", "Arby's", "Sonic",
+          "Burger King"].map((name,i) => place("chain"+i, name))
+      ];
+      const calls = [];
+      globalThis.fetch = async (_, options) => {
+        calls.push(JSON.parse(options.body));
+        now += calls.length === 1 ? 125 : 48;
+        return Response.json({ places: calls.length === 1 ? popular : nearby });
+      };
+      const room = await fetchNearbyRestaurants(28.12345, -82.12345, 16093, "dinner",
+        { day: 1, minutes: 23*60+43 }, new Set(["old", "already shown"]), "private-client");
+      process.stdout.write(JSON.stringify({ calls, room, searchLogs }));
+    `, "true");
+    const { calls, room, searchLogs } = JSON.parse(out);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0].rankPreference, "POPULARITY");
+    assert.equal(calls[1].rankPreference, "DISTANCE");
+    assert.deepEqual(calls[1].includedTypes, ["fast_food_restaurant"]);
+    assert.deepEqual(calls[1].locationRestriction, calls[0].locationRestriction);
+    assert.equal(calls[1].locationRestriction.circle.radius, 16093);
+    assert.equal(room.sample, undefined);
+    const dishes: Dish[] = room.dishes;
+    assert.deepEqual([...new Set(dishes.map(d => d.placeId))],
+      ["A", "B", "C", "chain0", "chain1", "chain2", "chain3", "chain4", "chain5", "chain6"]);
+    assert.ok(dishes.filter(d => d.placeId?.startsWith("chain")).every(d => d.menuSource === "curated"));
+    assert.deepEqual(searchLogs, [{
+      event: "dine-out-search",
+      popularMs: 125, fastFoodMs: 48, totalMs: 173, additionalRestaurants: 7,
+      popular: { returned: 20, invalid: 1, seen: 1, closed: 14, duplicate: 0,
+        noMenu: 1, kept: 3, fastFoodReturned: 17, fastFoodClosed: 14, fastFoodNoMenu: 1, fastFoodKept: 0 },
+      fastFood: { returned: 13, invalid: 0, seen: 1, closed: 1, duplicate: 3,
+        noMenu: 1, kept: 7, fastFoodReturned: 13, fastFoodClosed: 1, fastFoodNoMenu: 1, fastFoodKept: 7 },
+    }]);
+  });
+
+  it("keeps diagnostics off by default and preserves lookup errors", () => {
+    const script = `
+      const { fetchNearbyRestaurants } = await import("./server/places.ts");
+      const errors = [];
+      console.error = line => errors.push(line);
+      globalThis.fetch = async () => new Response("private", { status: 503 });
+      const room = await fetchNearbyRestaurants(28, -82, 16093, "dinner", null);
+      process.stdout.write(JSON.stringify({ sample: room.sample, searchLogs, errors }));
+    `;
+    for (const flag of [undefined, "false", "1"]) {
+      assert.deepEqual(JSON.parse(runFixture(script, flag)), {
+        sample: "lookup-failed", searchLogs: [], errors: ["Google Places API error: HTTP 503"],
+      });
+    }
+  });
+
+  it("bounds supplemental work, keeps real results on failure and can rescue an entirely closed page", () => {
+    const out = runFixture(`
+      const { fetchNearbyRestaurants } = await import("./server/places.ts");
+      const { PLACES_SEARCH_PER_IP, placesIpLimiter, placesConcurrency } = await import("./server/limits.ts");
+      const results = [];
+      for (const [open, scenario] of [[10,"enough"], [0,"rescue"], [3,"failure"], [1,"limited"]]) {
+        const places = Array.from({ length: 20 }, (_, i) => ({
+          id: "id"+i, displayName: { text: "Grill "+i }, types: ["american_restaurant"],
+          businessStatus: i < open ? "OPERATIONAL" : "CLOSED_PERMANENTLY",
+        }));
+        if (scenario === "limited") {
+          for (let i = 1; i < PLACES_SEARCH_PER_IP; i++) placesIpLimiter.record(scenario, Date.now());
+        }
+        let calls = 0;
+        globalThis.fetch = async () => {
+          if (++calls === 1) return Response.json({ places });
+          if (scenario === "failure") return new Response("Private details", { status: 503 });
+          return Response.json({ places: [{
+            id: "bk", displayName: { text: "Burger King" }, formattedAddress: "Tampa, FL, USA",
+            types: ["fast_food_restaurant"],
+          }] });
+        };
+        const room = await fetchNearbyRestaurants(28, -82, 16093, "dinner", null, undefined, scenario);
+        const log = searchLogs.at(-1);
+        results.push([calls, new Set(room.dishes.map(d => d.placeId)).size, room.sample ?? "real",
+          log.fastFood?.kept ?? log.fastFood ?? "skipped", placesConcurrency.inFlight,
+          log.fastFoodMs === null, log.additionalRestaurants]);
+      }
+      process.stdout.write(JSON.stringify(results));
+    `, "true");
+    assert.deepEqual(JSON.parse(out), [
+      [1, 10, "real", "skipped", 0, true, 0], [2, 1, "real", 1, 0, false, 1],
+      [2, 3, "real", "lookup-failed", 0, false, 0], [1, 1, "real", "busy", 0, false, 0],
+    ]);
+  });
 
   it("keeps Brandon Burger King without requesting customer photos, including when no photos exist", () => {
     // Make the four-item draw include both regression dishes.
