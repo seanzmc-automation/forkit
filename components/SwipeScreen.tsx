@@ -44,6 +44,7 @@ import {
   groupCards,
   guestDeck,
   matchReview,
+  recipeSource,
   reduceSwipeRoom,
   remainingCards,
   takePendingVoteSave,
@@ -594,6 +595,10 @@ export function SwipeScreen({ initialCode }: { initialCode?: string }) {
     setDetail(item);
     open("detail");
   }
+  function openFriends() {
+    if (tour) advanceTour("invite");
+    open("friends");
+  }
   const members = deck.session?.members ?? [];
   const complete = !top && cards.length > 0;
   const expected = deck.session ? deck.session.expectedCount : deck.plannedCount;
@@ -606,7 +611,9 @@ export function SwipeScreen({ initialCode }: { initialCode?: string }) {
   const unit = cook ? "recipe" : byDish ? "dish" : "place";
   const groupLabel = deck.shared && members.length ? `Friends (${members.length})` : "Friends";
   const available = width - insets.left - insets.right;
-  const compactGroupHeader = available < (deck.shared ? 395 : 365);
+  const compactGroupHeader = available < (deck.shared ? 420 : 380) || fontScale > 1.05;
+  const narrow = available < 360 || (available < 400 && fontScale > 1.1);
+  const friendsIconOnly = !deck.shared && available < 345 && fontScale > 1.1;
   const guide = focused && tour && <HowItWorks key={tour.step} step={tour.step} target={target} modeTabs={modeTabs}
     cook={cook} shared={deck.shared} sideBar={sideBar} onBack={tour.step !== "swipe" && !outgoing ? backInTour : undefined} onClose={closeTutorial} />;
   const practiceCard = !tour || tour.step === "swipe";
@@ -621,30 +628,38 @@ export function SwipeScreen({ initialCode }: { initialCode?: string }) {
     sample: "Sample restaurants",
     detail: detail?.name ?? "",
   };
-  function restaurantBar(page: DeckState) {
+  function deckBar(page: DeckState) {
+    const recipes = page.mode === "cook-in";
     const meal = page.session?.meal ?? page.settings?.meal ?? settings.meal;
     const radius = page.session?.radius ?? page.settings?.radius ?? settings.radius;
     const { mealLabel, radiusLabel } = diningLabels({ meal, radius });
     return (
-      <View pointerEvents={tour ? "none" : "auto"} aria-hidden={!!tour} style={s.context}>
-        {page.session?.sample || (tour && !page.code) ? (
-          <Pressable accessibilityRole="button" onPress={() => open("sample")} style={s.quiet}>
-            <Text style={s.sample}>Sample places</Text>
+      <View pointerEvents={tour ? "none" : "auto"} aria-hidden={!!tour} style={s.deckBar}>
+        {recipes ? (
+          <Text style={s.source} numberOfLines={1} adjustsFontSizeToFit>
+            {page.dishes.length ? recipeSource(page.dishes) + " · " + page.dishes.length : "Recipes"}
+          </Text>
+        ) : page.session?.sample || (tour && !page.code) ? (
+          <Pressable accessibilityRole="button" onPress={() => open("sample")} style={s.sampleLink}>
+            <Text style={s.sample} numberOfLines={1} adjustsFontSizeToFit>Sample places</Text>
           </Pressable>
         ) : (
-          <Text style={s.hint}>Nearby places</Text>
+          <Text style={s.source} numberOfLines={1} adjustsFontSizeToFit>Nearby places</Text>
         )}
-        <Pressable
+        {(!recipes || !page.shared) && <Pressable
           accessibilityRole="button"
-          accessibilityLabel={mealLabel + " · " + radiusLabel}
-          style={s.quiet}
-          onPress={() => open(page.shared ? "round" : "settings")}
+          accessibilityLabel={recipes ? "My Recipes" : mealLabel + " · " + radiusLabel}
+          disabled={recipes && (busy || !!outgoing)}
+          hitSlop={{ top: 4, bottom: 4 }}
+          style={({ pressed }) => [s.control, s.deckControl, tablet && s.tabletControl, pressed && s.pressed]}
+          onPress={() => open(recipes ? "recipes" : page.shared ? "round" : "settings")}
         >
-          <Ionicons name="options-outline" size={17} color={Colors.textSecondary} />
-          <Text style={s.link}>
-            {mealLabel} · {radiusLabel}
+          <Ionicons name={recipes ? (page.shortlist ? "bookmark" : "bookmark-outline") : "options-outline"}
+            size={tablet ? 22 : 17} color={Colors.accent} />
+          <Text style={s.controlText} maxFontSizeMultiplier={tablet ? 1.6 : narrow ? 1.1 : 1.25}>
+            {recipes ? "My Recipes" : mealLabel + " · " + radiusLabel}
           </Text>
-        </Pressable>
+        </Pressable>}
       </View>
     );
   }
@@ -663,7 +678,7 @@ export function SwipeScreen({ initialCode }: { initialCode?: string }) {
     return (
       <ModePage key={page.mode} mode={page.mode} progress={progress} width={width}
         active={current && !leaving} compact={compact}>
-        {page.mode === "dine-out" && restaurantBar(page)}
+        {deckBar(page)}
         {current && busy && !panel && (
           <View style={s.status}>
             <ActivityIndicator color={Colors.accent} />
@@ -814,13 +829,11 @@ export function SwipeScreen({ initialCode }: { initialCode?: string }) {
       {sideBar && focused && !tour && (
         <Stack.Toolbar placement="bottom" tintColor={Colors.accent}>
           <Stack.Toolbar.Spacer />
+          {/* Only SF Symbol buttons stay in the Duo's vertical toolbar. */}
           <Stack.Toolbar.Button icon={muted ? "speaker.slash" : "speaker.wave.2"}
             accessibilityLabel={muted ? "Unmute sounds" : "Mute sounds"} onPress={toggleSounds} />
-          {!deck.shared && cook && <Stack.Toolbar.Button icon={deck.shortlist ? "bookmark.fill" : "bookmark"}
-            accessibilityLabel="My Recipes" accessibilityHint="Choose tonight’s recipes or add your own"
-            disabled={busy || !!outgoing} onPress={() => open("recipes")} />}
-          <Stack.Toolbar.Button icon={likes.length ? "heart.fill" : "heart"} disabled={!likes.length}
-            accessibilityLabel={"Your likes (" + likes.length + ")"} onPress={() => open("likes")} />
+          {likes.length > 0 && <Stack.Toolbar.Button icon="heart.fill"
+            accessibilityLabel={titles.likes} onPress={() => open("likes")} />}
         </Stack.Toolbar>
       )}
       <SwipeTextLimit value={tablet ? 1.8 : available < 360 ? 1.25 : 1.5}>
@@ -845,34 +858,33 @@ export function SwipeScreen({ initialCode }: { initialCode?: string }) {
               color={Colors.textSecondary}
             />
           </Pressable>}
-          <View>
-            <CuePressable
-              ref={tour?.step === "friends" ? target : undefined}
-              accessibilityRole="button"
-              accessibilityLabel={groupLabel}
-              disabled={busy || (!!tour && tour.step !== "friends")}
-              style={s.friends}
-              onPress={() => {
-                if (tour) advanceTour("invite");
-                open("friends");
-              }}
-            >
-              <Ionicons name="people-outline" size={tablet ? 24 : 19} color={Colors.accent} />
-              {available >= 350 ? <Text maxFontSizeMultiplier={tablet ? 1.6 : 1.15} style={s.link}>{groupLabel}</Text>
-                : <Text maxFontSizeMultiplier={1.1} style={s.link}>{deck.shared ? members.length : "Friends"}</Text>}
-            </CuePressable>
-            {inviteTip === "visible" && canSuggestInvite && (
-              <View pointerEvents="none" style={s.inviteTipAnchor}>
-                <Text accessibilityLiveRegion="polite" style={s.inviteTip}>{INVITE_TIP}</Text>
-                <View style={s.inviteTipPointer} />
-              </View>
-            )}
-          </View>
+          <CuePressable
+            ref={tour?.step === "friends" ? target : undefined}
+            accessibilityRole="button"
+            accessibilityLabel={groupLabel}
+            disabled={busy || (!!tour && tour.step !== "friends")}
+            hitSlop={{ top: 4, bottom: 4 }}
+            style={({ pressed }) => [s.control, tablet && s.tabletControl, narrow && s.narrowControl, pressed && s.pressed]}
+            onPress={openFriends}
+          >
+            <Ionicons name="people-outline" size={tablet ? 24 : 19} color={Colors.accent} />
+            {!friendsIconOnly && <Text maxFontSizeMultiplier={tablet ? 1.6 : narrow ? 1.1 : 1.15} style={s.controlText}>
+              {narrow && deck.shared ? members.length : groupLabel}
+            </Text>}
+          </CuePressable>
           </View>
         </View>
         <View style={s.stack}>
           {leaving && renderPage(leaving)}
           {renderPage(deck)}
+          {/* Keep the entire tap target within its parent's bounds on native. */}
+          {inviteTip === "visible" && canSuggestInvite && (
+            <Pressable accessibilityRole="button" accessibilityLabel={INVITE_TIP}
+              style={s.inviteTipAnchor} onPress={openFriends}>
+              <Text accessibilityLiveRegion="polite" style={s.inviteTip}>{INVITE_TIP}</Text>
+              <View pointerEvents="none" style={s.inviteTipPointer} />
+            </Pressable>
+          )}
         </View>
         <View style={s.actions}>
           <Pressable
@@ -913,19 +925,12 @@ export function SwipeScreen({ initialCode }: { initialCode?: string }) {
               {count}/{cards.length} {unit}{cards.length !== 1 && (unit === "dish" ? "es" : "s")}
             </Text>
           )}
-          {!deck.shared && cook && !tour && (
-            <Pressable accessibilityRole="button" accessibilityLabel="My Recipes" style={s.quiet}
-              disabled={busy || !!outgoing} onPress={() => open("recipes")}>
-              <Ionicons name={deck.shortlist ? "bookmark" : "bookmark-outline"} size={tablet ? 23 : 18} color={Colors.accent} />
-              <Text style={s.link} maxFontSizeMultiplier={1.6}>My Recipes{deck.shortlist ? " (" + cards.length + ")" : ""}</Text>
-            </Pressable>
-          )}
           {!sideBar && (likes.length ? (
             <Pressable accessibilityRole="button" style={s.quiet} onPress={() => open("likes")}>
               <Text style={s.link} maxFontSizeMultiplier={1.6}>Your likes ({likes.length})</Text>
             </Pressable>
           ) : (
-            !deck.shared && !resumeDine && (!cook || tour) && <Text style={s.hint}>{cook ? "Swipe left to pass, right to like." : "Like a dish. Match on the restaurant."}</Text>
+            !deck.shared && !resumeDine && <Text style={s.hint}>{cook ? "Swipe left to pass, right to like." : "Like a dish. Match on the restaurant."}</Text>
           ))}
         </View>}
         {!panel && guide}
@@ -1069,22 +1074,33 @@ const s = StyleSheet.create({
   sideBar: { paddingTop: 24, paddingHorizontal: 24, paddingBottom: 4 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4, zIndex: 1 },
   switchCopy: { color: "#E8E4DE", fontFamily: "Poppins_400Regular", fontSize: 15, lineHeight: 22 },
-  headerEnd: { flexDirection: "row", alignItems: "center", gap: 2 },
+  headerEnd: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 44 },
   sound: { width: 40, minHeight: 44, alignItems: "center", justifyContent: "center" },
-  friends: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
-  inviteTipAnchor: { position: "absolute", top: "100%", right: 0, left: 0, alignItems: "center", paddingTop: 6 },
+  control: {
+    minHeight: 36, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12,
+    backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.border,
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+  },
+  controlText: { color: Colors.text, fontFamily: "Poppins_600SemiBold", fontSize: 14 },
+  narrowControl: { minWidth: 44, paddingHorizontal: 5, gap: 4 },
+  tabletControl: { minHeight: 44, paddingHorizontal: 14 },
+  deckBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", minHeight: 44, gap: 6 },
+  deckControl: { minWidth: 136 },
+  source: { flexShrink: 1, color: Colors.textSecondary, fontSize: 13, fontFamily: "Poppins_400Regular" },
+  sampleLink: { flexShrink: 1, minHeight: 44, justifyContent: "center" },
+  inviteTipAnchor: { position: "absolute", top: 0, right: 0, paddingTop: 6, zIndex: 1 },
   inviteTip: {
     alignSelf: "flex-end", width: 210, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9,
     backgroundColor: Colors.surfaceElevated, borderWidth: 1, borderColor: Colors.accent,
     color: Colors.text, fontFamily: "Poppins_500Medium", fontSize: 14, lineHeight: 20,
   },
   inviteTipPointer: {
-    position: "absolute", top: 1, width: 11, height: 11, transform: [{ rotate: "45deg" }],
+    position: "absolute", top: 1, right: 32, width: 11, height: 11, transform: [{ rotate: "45deg" }],
     backgroundColor: Colors.surfaceElevated, borderColor: Colors.accent, borderTopWidth: 1, borderLeftWidth: 1,
   },
   link: { color: Colors.accent, fontFamily: "Poppins_600SemiBold", fontSize: 14 },
   hint: { color: Colors.textSecondary, fontSize: 13, fontFamily: "Poppins_400Regular", textAlign: "center" },
-  sample: { color: Colors.accentGold, fontFamily: "Poppins_500Medium", fontSize: 13 },
+  sample: { color: Colors.accentGold, fontFamily: "Poppins_500Medium", fontSize: 13, textDecorationLine: "underline" },
   context: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 },
   quiet: {
     flexDirection: "row",

@@ -11,6 +11,7 @@ import {
   groupCards,
   guestDeck,
   matchReview,
+  recipeSource,
   reduceSwipeRoom,
   remainingCards,
   takePendingVoteSave,
@@ -51,6 +52,20 @@ const p3d1 = makeDish({ id: "p3-d1", name: "Ramen", restaurant: "Noodle Bar", pl
 
 const c1 = makeDish({ id: "c1", name: "Pasta", restaurant: "Home Kitchen", mode: "cook-in" });
 const c2 = makeDish({ id: "c2", name: "Tacos", restaurant: "Home Kitchen", mode: "cook-in" });
+
+it("labels the recipes in the deck independently of votes and shortlist order", () => {
+  const personal = { ...c2, notes: { ingredients: ["Beans"], steps: ["Heat"] } };
+  assert.equal(recipeSource([c1, c2]), "ForkIt recipes");
+  assert.equal(recipeSource([personal]), "Personal recipes");
+  assert.equal(recipeSource([personal, c1]), "Mixed recipes");
+  const deck: DeckState = {
+    mode: "cook-in", dishes: [c1, personal], shortlist: true, history: [], shared: true, round: 1, dishIndex: 0,
+  };
+  const voted = applyVote(deck, "like", c1);
+  assert.ok(voted);
+  assert.equal(recipeSource(voted.dishes), "Mixed recipes");
+  assert.equal(voted.dishes.length, 2);
+});
 
 it("clears personal content instead of creating a guest-owned deck on expiry", () => {
   const dish = { ...c1, notes: { ingredients: ["Private"], steps: [] } };

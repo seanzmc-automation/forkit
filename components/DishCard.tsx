@@ -68,6 +68,8 @@ export function DishCard({
   const short = size.height > 0 && size.height < (tablet ? 530 : 420);
   const summary = fontScale > 1.4 && (short || !tablet);
   const dining = dish.mode === "dine-out";
+  // Real restaurant cards can omit mode. Only Cook In opens a recipe.
+  const detailsLabel = dish.mode === "cook-in" ? "View recipe" : count > 1 || summary ? "Details" : "View details";
   // Leave room for a full word in the wide Poppins headline. Allow a
   // third line for longer recipe titles when they're the card's focus.
   const titleScale = Math.min(short ? 1.45 : 1.95, Math.max(1.2, size.width / (tablet ? 276 : 214)));
@@ -244,8 +246,8 @@ export function DishCard({
         <PlacesAttribution dish={dish} photoShown={photoShown} />
       </View>
       {onViewDetails && (!dining || summary) && (
-        <Pressable style={[styles.recipe, tablet && styles.tabletRecipe, dining && count > 1 && styles.dishDetails]} accessibilityRole="button" disabled={recipeDisabled} onPress={() => onViewDetails(dish)}>
-          <Text style={styles.recipeText}>{dining ? "Details" : "View recipe"}</Text>
+        <Pressable style={[styles.recipe, tablet && styles.tabletRecipe, count > 1 && styles.dishDetails]} accessibilityRole="button" disabled={recipeDisabled} onPress={() => onViewDetails(dish)}>
+          <Text style={styles.recipeText}>{detailsLabel}</Text>
         </Pressable>
       )}
     </SwipeTextLimit>

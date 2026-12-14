@@ -73,6 +73,12 @@ export function isByDish(deck: Pick<DeckState, "session" | "settings">): boolean
   return (deck.session?.deck ?? deck.settings?.deck) === "dishes";
 }
 
+// A saved ForkIt recipe keeps its catalog ID. Only personal recipes carry notes.
+export function recipeSource(dishes: Dish[]) {
+  if (!dishes.some(dish => dish.notes)) return "ForkIt recipes";
+  return dishes.every(dish => dish.notes) ? "Personal recipes" : "Mixed recipes";
+}
+
 export function remainingCards(
   deck: Pick<DeckState, "dishes" | "history" | "session" | "settings">,
   cards?: Dish[][]
