@@ -8,7 +8,8 @@
 //   npx tsx scripts/fetch-dish-photos.ts --source "pad-thai=search:pad thai plate" --pick pad-thai=1
 //
 // Each dish's source is "wiki:<English Wikipedia title>" (the article's lead
-// photo, usually exactly the dish) or "search:<words>" (a Commons file search).
+// photo, usually exactly the dish), "search:<words>" (a Commons file search)
+// or "file:<Commons file name>" (that exact file).
 // Only freely licensed Commons files are used (CC0, public domain, CC BY,
 // CC BY-SA); photos are resized but not cropped.
 //
@@ -61,7 +62,7 @@ const SOURCES: Record<string, string> = {
   "enchiladas-suizas": "wiki:Enchilada",
   "falafel-platter": "search:falafel plate hummus",
   "filet-mignon": "search:filet mignon steak plate",
-  "fish-tacos": "wiki:Fish taco",
+  "fish-tacos": "search:baja fish tacos",
   "fresh-croissant-plate": "wiki:Croissant",
   "green-curry": "wiki:Green curry",
   "grilled-cheese-deluxe": "search:grilled cheese sandwich tomato soup",
@@ -73,6 +74,7 @@ const SOURCES: Record<string, string> = {
   "italian-sub": "wiki:Submarine sandwich",
   "jackfruit-tacos": "search:vegan tacos",
   "kebab-platter": "search:kebab plate rice",
+  "kimchi-jjigae": "search:kimchi jjigae stew",
   "korean-bbq-platter": "search:samgyeopsal grill",
   "lamb-biryani": "wiki:Biryani",
   "lamb-gyro": "wiki:Gyros",
@@ -103,22 +105,29 @@ const SOURCES: Record<string, string> = {
   "salmon-sashimi": "search:salmon sashimi",
   "shakshuka": "wiki:Shakshouka",
   "shrimp-scampi": "search:shrimp scampi linguine",
-  "smash-burger": "search:double cheeseburger",
+  "smash-burger": "file:Double Smash Burger with Fries.jpg",
   "smoked-brisket": "search:smoked beef brisket barbecue",
   "smoked-wings": "wiki:Buffalo wing",
   "souvlaki-platter": "wiki:Souvlaki",
   "spicy-tantanmen": "search:tantanmen ramen",
   "spicy-tuna-roll": "search:tuna maki sushi",
   "spring-rolls": "wiki:Gỏi cuốn",
+  "steak-frites": "search:steak frites",
   "stuffed-bell-peppers": "search:stuffed bell peppers baked",
-  "sundae-supreme": "search:hot fudge sundae",
+  "sundae-supreme": "file:Chocolate Ice Cream Sundae (5076304681).jpg",
   "tandoori-platter": "wiki:Tandoori chicken",
   "tom-yum-soup": "wiki:Tom yum",
   "tomahawk-steak": "search:grilled ribeye steak bone",
   "tteokbokki": "search:tteokbokki rice cakes",
+  "veggie-burger": "file:Veggie burger on plate (Unsplash).jpg",
   "waffle-cone-duo": "wiki:Ice cream cone",
   "wagyu-beef-don": "search:gyudon beef bowl",
 };
+
+// Chains and brands whose cups, wrappers or plates show up in Commons food
+// photos. Matched against the file title; still look at every new pick.
+const BRANDED =
+  /burger[ _-]?king|smash[ _-]?burger[ _,-]+(village|restaurant|store|location)|smashburger|mcdonald|mcdouble|big[ _-]?mac|wendy'?s|kfc|taco[ _-]?bell|subway|chipotle|five[ _-]?guys|in-n-out|shake[ _-]?shack|starbucks|dunkin|ben[ _-]?(and|&|_)[ _-]?jerry|baskin|dairy[ _-]?queen|omaha[ _-]?steaks|domino|pizza[ _-]?hut|papa[ _-]?john|applebee|chili'?s|olive[ _-]?garden|denny|ihop|waffle[ _-]?house|panda[ _-]?express|popeyes|chick-fil-a|white[ _-]?castle|sonic|arby|jack[ _-]?in[ _-]?the[ _-]?box|carl'?s[ _-]?jr|hardee/i;
 
 const FREE_LICENSE = /^(cc0|public domain|pd\b|cc[ -]by(-sa)?[ -][\d.]+)/i;
 
@@ -168,6 +177,7 @@ const stripHtml = (html: string) =>
 function cleanAuthor(raw: string): string {
   const assumed = /^No machine-readable author provided\. (.+?) assumed/.exec(raw);
   const name = (assumed ? assumed[1] : raw)
+    .replace(/^by\s+/i, "")
     .replace(/ from [^,]+(,.*)?$/, "")
     .split(" / ")[0]
     .trim();
@@ -201,7 +211,10 @@ function usable(f: CommonsFile | null): f is CommonsFile {
     !!f.author &&
     !/^unknown/i.test(f.author) &&
     // Very wide panoramas crop badly onto a portrait card.
-    f.width / f.height < 2.2
+    f.width / f.height < 2.2 &&
+    // A suggested dish sits on a real restaurant's card, so its example photo
+    // must not show (or be titled after) another brand's packaging or plates.
+    !BRANDED.test(f.title)
   );
 }
 
@@ -213,6 +226,13 @@ const IMAGEINFO = {
   format: "json",
 };
 
+async function fromFile(name: string): Promise<CommonsFile[]> {
+  const data = await getJson(
+    `${COMMONS_API}?${new URLSearchParams({ action: "query", titles: `File:${name}`, ...IMAGEINFO })}`
+  );
+  return Object.values<any>(data.query?.pages || {}).map(toFile).filter(usable);
+}
+
 async function fromWikipedia(title: string): Promise<CommonsFile[]> {
   const summary = await getJson(
     `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`
@@ -222,11 +242,7 @@ async function fromWikipedia(title: string): Promise<CommonsFile[]> {
   // uploads can be non-free.
   if (!src || !src.includes("/wikipedia/commons/")) return [];
   // The URL carries tracking parameters; the file name is the last path part.
-  const name = decodeURIComponent(new URL(src).pathname.split("/").pop()!);
-  const data = await getJson(
-    `${COMMONS_API}?${new URLSearchParams({ action: "query", titles: `File:${name}`, ...IMAGEINFO })}`
-  );
-  return Object.values<any>(data.query?.pages || {}).map(toFile).filter(usable);
+  return fromFile(decodeURIComponent(new URL(src).pathname.split("/").pop()!));
 }
 
 async function fromSearch(query: string): Promise<CommonsFile[]> {
@@ -262,7 +278,8 @@ async function main() {
     const src = source[slug] ?? SOURCES[slug] ?? `wiki:${name}`;
     const [kind, ...rest] = src.split(":");
     const q = rest.join(":");
-    let files = kind === "wiki" ? await fromWikipedia(q) : await fromSearch(q);
+    let files =
+      kind === "wiki" ? await fromWikipedia(q) : kind === "file" ? await fromFile(q) : await fromSearch(q);
     // An article with no usable lead photo falls back to a search.
     if (!files.length && kind === "wiki") files = await fromSearch(`${name} food`);
     const taken = new Set(

@@ -310,11 +310,11 @@
   },
   "fish-tacos": {
     "file": "dishes/fish-tacos.jpg",
-    "author": "Larry Miller",
-    "license": "CC BY-SA 2.0",
-    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
-    "pageUrl": "https://commons.wikimedia.org/wiki/File:001_Tacos_de_carnitas,_carne_asada_y_al_pastor.jpg",
-    "version": "d731395820"
+    "author": "Jmao13",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Tacos_de_pescado_estilo_Ensenada_o_Baja_Fish_Taco..jpg",
+    "version": "8e3a97306e"
   },
   "french-onion-soup": {
     "file": "dishes/french-onion-soup.jpg",
@@ -430,11 +430,11 @@
   },
   "kimchi-jjigae": {
     "file": "dishes/kimchi-jjigae.jpg",
-    "author": "lazy fri13th",
-    "license": "CC BY 2.0",
-    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
-    "pageUrl": "https://commons.wikimedia.org/wiki/File:Budae-jjigae_1.jpg",
-    "version": "4666fce35f"
+    "author": "avlxyz",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Korean.cuisine-Kimchi_jjigae-01.jpg",
+    "version": "50e04deea4"
   },
   "korean-bbq-platter": {
     "file": "dishes/korean-bbq-platter.jpg",
@@ -757,11 +757,11 @@
   },
   "smash-burger": {
     "file": "dishes/smash-burger.jpg",
-    "author": "Evan-Amos",
-    "license": "CC BY-SA 3.0",
-    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
-    "pageUrl": "https://commons.wikimedia.org/wiki/File:McDonald%27s_McDouble_burger.jpg",
-    "version": "a22ac34747"
+    "author": "Wiki.cullin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Double_Smash_Burger_with_Fries.jpg",
+    "version": "47f71d45af"
   },
   "smoked-brisket": {
     "file": "dishes/smoked-brisket.jpg",
@@ -813,11 +813,11 @@
   },
   "steak-frites": {
     "file": "dishes/steak-frites.jpg",
-    "author": "Daderot",
-    "license": "CC0",
-    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
-    "pageUrl": "https://commons.wikimedia.org/wiki/File:Steak_frites_-_Boston,_Massachusetts.jpg",
-    "version": "9ed98492d6"
+    "author": "Missvain",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Reel_and_Brand_-_September_2021_-_Sarah_Stierch_05.jpg",
+    "version": "d6ffc32a80"
   },
   "stuffed-bell-peppers": {
     "file": "dishes/stuffed-bell-peppers.jpg",
@@ -829,11 +829,11 @@
   },
   "sundae-supreme": {
     "file": "dishes/sundae-supreme.jpg",
-    "author": "Willis Lam",
-    "license": "CC BY-SA 2.0",
-    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
-    "pageUrl": "https://commons.wikimedia.org/wiki/File:Ben_and_Jerry%27s_Hot_Fudge_Sundae_(19384608984).jpg",
-    "version": "814b4f96f6"
+    "author": "TheCulinaryGeek",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Chocolate_Ice_Cream_Sundae_(5076304681).jpg",
+    "version": "aaee4094f0"
   },
   "tandoori-platter": {
     "file": "dishes/tandoori-platter.jpg",
@@ -876,11 +876,11 @@
   },
   "veggie-burger": {
     "file": "dishes/veggie-burger.jpg",
-    "author": "Moe",
-    "license": "CC BY 2.0",
-    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
-    "pageUrl": "https://commons.wikimedia.org/wiki/File:Veggie_burger_burger_king_flickr_user_moe_creative_commons.jpg",
-    "version": "1df4d4cf31"
+    "author": "Markus Spiske markusspiske",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Veggie_burger_on_plate_(Unsplash).jpg",
+    "version": "41df82728c"
   },
   "waffle-cone-duo": {
     "file": "dishes/waffle-cone-duo.jpg",
