@@ -36,7 +36,8 @@ import {
   resolveWebsiteOrigin,
   websiteRedirect,
 } from "../server/origin";
-import { sanitizePlaceAttributions } from "../server/places";
+import { sanitizePlaceAttributions, suggestedDishesFor } from "../server/places";
+import { CUISINE_DISHES } from "../server/cuisine-dishes";
 import type { Dish } from "../lib/food-data";
 import { cardCount, dealDeck } from "../server/matching";
 import { safeGoogleMapsUrl, safeHttpsUrl, safeTelUrl, safeWebUrl } from "../shared/safe-url";
@@ -886,5 +887,28 @@ describe("Places failure logging", () => {
     assert.deepEqual(samples, ["lookup-failed", "lookup-failed"]);
     assert.ok(logs.some((line) => line.includes("HTTP 400")), "status is logged");
     for (const line of logs) assert.ok(!line.includes("SENTINEL"), `leaked: ${line}`);
+  });
+});
+
+describe("suggested dishes by place type", () => {
+  it("uses the primary type before the order Places lists types in", () => {
+    // Yard House's real types, 2026-12-14.
+    const types = ["gastropub", "bar_and_grill", "vegetarian_restaurant", "sports_bar", "meal_takeaway", "american_restaurant", "bar"];
+    assert.equal(suggestedDishesFor(types, "American Restaurant", "dinner", "american_restaurant"), CUISINE_DISHES.American);
+    assert.equal(suggestedDishesFor(["vegetarian_restaurant", "american_restaurant"], "Restaurant", "dinner"), CUISINE_DISHES.Vegetarian);
+  });
+
+  it("gives bar and grills and pubs American dishes, but only after breakfast", () => {
+    assert.equal(suggestedDishesFor(["bar_and_grill", "irish_pub", "pub", "sports_bar", "bar"], "Bar & Grill", "dinner", "bar_and_grill"), CUISINE_DISHES.American);
+    assert.equal(suggestedDishesFor(["gastropub", "bar"], "Gastropub", "lunch", "gastropub"), CUISINE_DISHES.American);
+    assert.equal(suggestedDishesFor(["pub", "bar"], "Pub", "breakfast", "pub"), null);
+    // Bahama Breeze's real types, 2026-12-14: a named cuisine beats the bar type.
+    const bahama = ["caribbean_restaurant", "latin_american_restaurant", "cocktail_bar", "bar_and_grill", "seafood_restaurant", "chicken_restaurant", "meal_takeaway", "bar"];
+    assert.equal(suggestedDishesFor(bahama, "Caribbean Restaurant", "dinner", "caribbean_restaurant"), CUISINE_DISHES.Seafood);
+  });
+
+  it("still skips fast food and morning types at dinner", () => {
+    assert.equal(suggestedDishesFor(["sandwich_shop", "fast_food_restaurant"], "Fast Food Restaurant", "dinner", "fast_food_restaurant"), null);
+    assert.equal(suggestedDishesFor(["breakfast_restaurant", "american_restaurant"], "Breakfast Restaurant", "dinner", "breakfast_restaurant"), CUISINE_DISHES.American);
   });
 });
