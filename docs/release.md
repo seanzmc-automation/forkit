@@ -39,9 +39,15 @@ Android builds: `npx eas-cli@latest build --profile production --platform androi
 
 ## Manual GitHub native builds
 
-Use [Native production builds](../.github/workflows/native-builds.yml) when EAS workflow minutes run out or the cloud queue is long. Protect the GitHub `production` environment with a required reviewer and set its secrets `EXPO_TOKEN` and `GOOGLE_SERVICES_JSON` (raw Android Firebase JSON).
+Use [Native production builds](../.github/workflows/native-builds.yml) when EAS workflow minutes run out or the cloud queue is long. Standard runners are free because the repo is public.
 
-In Actions → Native production builds → Run workflow, choose `main` and `android`, `ios` or `all`. Enable `submit` to send each successful build to Play closed testing (`alpha`) or TestFlight. Add iOS builds to **Friends** manually. Even with submission off, builds consume remote build numbers. The runner deletes the binaries, and EAS `get-build` cannot see local builds. A later tag can build again.
+Setup (done 2026-12-13): the GitHub environment is named exactly `production`, limited to `main`, with the owner as required reviewer. Its secrets are `EXPO_TOKEN` and `GOOGLE_SERVICES_JSON` (raw Android Firebase JSON). The token belongs to a dedicated Expo robot with the Developer role, separate from the "GitHub App" robot that Expo's GitHub link uses. The `forkit / production` environment belongs to Railway's deploy records. Leave it alone. To rotate the token, create a new one on expo.dev → Access tokens and replace the secret.
+
+Run it in Actions → Native production builds → Run workflow, or with `gh workflow run native-builds.yml -f platform=all -f submit=true` (`android`, `ios` or `all`; `gh` uses `main` by default). Approve the run under Review deployments. A second run queues until the first ends. Only one run can wait, and a newer dispatch replaces it. Enable `submit` to send each successful build to Play closed testing (`alpha`) or TestFlight. Add iOS builds to **Friends** manually.
+
+First test runs (2026-12-13, submit off) both passed. Android took 24 minutes on ubuntu-latest with versionCode 22. iOS took 20 minutes on `xcode-27` with Xcode 27.1 and build 28. Both used Expo-held signing credentials with `--freeze-credentials` and registered their embedded update on the `production` channel. Submission with the Developer-role robot is untested. If `eas submit` reports a permission error, raise the robot to Admin. The iOS distribution certificate expires 2027-10-03.
+
+Even with submission off, builds consume remote build numbers. The runner deletes the binaries, and EAS `get-build` cannot see local builds. A later tag can build again. GitHub masks each line of the multi-line Firebase secret, so `{` and `}` show as `***` throughout the logs. This hides formatting but leaks nothing. The non-fatal expo-doctor failure in the log lists outdated SDK patch versions, as EAS cloud builds do.
 
 ## Cutting a release
 
