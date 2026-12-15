@@ -1,6 +1,6 @@
 # Android closed-test signups
 
-Share the [Android signup form](https://docs.google.com/forms/d/e/1FAIpQLSdT20TuugOF8F2Axs1h2ID_9IR5RMJs584phhH9FrKOma3EMA/viewform). It collects the verified Google email and one required acknowledgment that the tester uses that account on Android and agrees to stay installed and opted in for at least 14 days. The published Alpha track uses `forkit-testers@googlegroups.com`.
+Use the [in-person steps](#in-person) when you're together. For referrals, share the [Android signup form](https://docs.google.com/forms/d/e/1FAIpQLSdT20TuugOF8F2Axs1h2ID_9IR5RMJs584phhH9FrKOma3EMA/viewform). Joining `forkit-testers@googlegroups.com` makes the Play account eligible for the Alpha track. The tester still needs to opt in on Google Play and install ForkIt.
 
 ## Tester privacy notice (Google Form)
 
@@ -11,10 +11,23 @@ Because this signup form is off-app and collects verified Google email addresses
 
 ## Add a tester
 
-1. Submitting the form creates a **Pending** row. The confirmation directs the applicant to [join the testers group](https://groups.google.com/g/forkit-testers/about), then [open Google Play and tap **Become a tester**](https://play.google.com/apps/testing/com.seandm.forkit). Use the same Google account for both steps.
-2. Once Google confirms opt-in, wait about five minutes and [install ForkIt from Google Play](https://play.google.com/store/apps/details?id=com.seandm.forkit). Keep the app installed and stay opted in for at least 14 days. Refer friends to the form and use Play Console for the aggregate opt-in count.
-3. The Sheet checks membership every 15 minutes. The first positive check records **Membership confirmed** and sends the install links as a fallback. The email includes help for **Item not found** after opt-in. **Check membership and send emails** runs the same check on demand.
-4. If someone needs help joining, the owner can use **ForkIt testers → Show emails to add to the group**, open the [Members page](https://groups.google.com/g/forkit-testers/members), and turn on **Directly add members**. If Google requires an invitation, the applicant must accept it.
+### In person
+
+Confirm the tester can keep ForkIt installed and stay opted in for at least 14 days. Have them use the same Google account in their Android browser and Play Store. Use the **ForkIt Testers** iPhone shortcut or share the links below directly.
+
+1. Choose **In person · Join QR, then Play QR**. Have them scan the first code and tap **Join group** in the [testers group](https://groups.google.com/g/forkit-testers/about).
+2. Once they join, tap **Done** on the iPhone. Have them scan the second code and tap **Become a tester** on [Google Play](https://play.google.com/apps/testing/com.seandm.forkit). For an existing group member, start with **Show Play opt-in QR**.
+3. Once Play confirms they're a tester, wait about five minutes. Choose **Show install QR** so they can [install ForkIt](https://play.google.com/store/apps/details?id=com.seandm.forkit). Use **Share Play links** to send both Play links by text if they need to finish later.
+
+**If they need help joining**, choose **Add by email in Google Groups** to open [Members](https://groups.google.com/g/forkit-testers/members). With their permission, enter their Play Store email under **Add members**, turn on **Directly add members** and confirm **Add members**. If Google only offers an invitation, have them accept it first. Once they appear under **Members**, choose **Show Play opt-in QR** or **Share Play links**.
+
+### Referrals and email follow-up
+
+Use **Share signup form** for referrals. The form collects a verified Google email and asks testers to confirm they use that account in the Play Store and agree to the 14-day commitment. Submitting a new address creates a **Pending** row in **Testers**. The tester can join the group and opt in immediately using the confirmation links, even if the email goes to Spam.
+
+Joining by QR or adding someone directly in Google Groups skips the Sheet. Without a queued row, the script sends neither an install email nor a reminder. If the tester already submitted the form, their existing row still gets checked while **Pending**. **ForkIt testers → Show emails to add to the group** lists pending addresses.
+
+The Sheet checks membership every 15 minutes. The first positive check records **Membership confirmed** and sends the install links as a fallback. The email includes help for **Item not found** after opt-in. **Check membership and send emails** runs the same check on demand. Use Play Console for the aggregate opt-in count. Group membership and email status alone can't confirm opt-in or installation.
 
 For a manual signup, collect the Play account and the same 14-day commitment. Search **Testers** column A before entering the address. Choose **Pending** in column C if the person needs the link, or **Already testing** for a known install. A blank status pauses the row. Repeated addresses in A turn red, including differences in capitalization and surrounding spaces. Keep the original row and clear the status on any extra active copy to prevent a second email. The **Instructions** tab also explains each **ForkIt testers** menu command.
 
@@ -28,6 +41,8 @@ For a manual signup, collect the Play account and the same 14-day commitment. Se
 - A mail quota shortage retries automatically. **Check email delivery** means the send was interrupted or Google could not confirm it. Check with the tester. If they received the email, set the status to **Ready email sent**. If delivery failed, set it to **Pending** to reconfirm membership and send a fresh email.
 
 ## Install or update the bound Apps Script
+
+The shortcut, form confirmation, Google Group description and welcome message are maintained separately. If a link changes, check each against [Code.gs](Code.gs). Run the shortcut on the iPhone and scan both in-person codes and each standalone QR with an Android phone. Verify **Add by email in Google Groups** opens the Members page.
 
 Open the form’s response spreadsheet as the group owner. Keep the form’s **Collect email addresses** setting on **Verified** and its 14-day acknowledgement required.
 

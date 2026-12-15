@@ -257,7 +257,7 @@ function remindPending_(sheet, r, row) {
         '1. Open the ForkIt testers group and select Join group: ' + CONFIG.groupJoinUrl,
         '2. After joining the group, open Google Play and tap Become a tester: ' + CONFIG.optInUrl,
         '3. Once Google confirms, wait about 5 minutes, then open the listing and tap Install: ' + CONFIG.playStoreUrl,
-        'Please keep ForkIt installed and stay opted in for at least 14 days. Already installed? You’re all set. If you get stuck or want your signup removed, reply to this email.',
+        'Please keep ForkIt installed and stay opted in for at least 14 days. If you get stuck or want your signup removed, reply to this email.',
         'Sean at ForkIt',
       ].join('\n\n'),
     });
@@ -370,8 +370,7 @@ function readyEmailHtml_() {
 
 function readyEmailText_() {
   return [
-    'Your Google account is in the ForkIt testers group. Already installed ForkIt? You’re all set.',
-    'To finish installing, use the Google account you submitted on the signup form on your Android phone.',
+    'You’ve joined the ForkIt testers group. On your Android phone, use the same Google account to opt in on Google Play and install ForkIt.',
     '',
     '1. Open ' + CONFIG.optInUrl + ' and tap “Become a tester”.',
     '2. Once it says you are a tester, wait about 5 minutes. Google needs a moment to let you in.',

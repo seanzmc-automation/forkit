@@ -77,7 +77,8 @@ function workflow() {
   });
   vm.runInContext(script, app);
   const submit = () => app.onFormSubmit({ namedValues: {
-    "Email Address": [tester], "Testing ForkIt for 14 days": ["I understand and agree."],
+    "Email Address": [tester],
+    "Testing ForkIt for 14 days": ["I use this Google account in the Play Store on my Android phone. I agree to keep ForkIt installed and stay opted in to the Google Play test for at least 14 days after I join."],
   } });
   return { app, control, data, mail, submit, poll: () => app.checkGroupAndNotify(), advance: ms => { now += ms; } };
 }
@@ -99,6 +100,8 @@ test("email goes out on the first check that finds the member, and only once", (
   for (const copy of [mail[0].body, mail[0].htmlBody]) {
     for (const link of [app.CONFIG.signupUrl, app.CONFIG.optInUrl, app.CONFIG.playStoreUrl]) assert.ok(copy.includes(link));
     assert.doesNotMatch(copy, /groups\.google\.com|claude\.ai/);
+    assert.doesNotMatch(copy, /already (installed|have)|you.re all set/i);
+    assert.match(copy, /same Google account.*opt in on Google Play/);
     assert.match(copy, /stay opted in/);
     assert.match(copy, /about 5 minutes/);
     assert.match(copy, /Item not found/);
@@ -205,6 +208,7 @@ test("24 hours is inclusive; duplicate rows and poll retries send one reminder p
   poll();
   const reminders = mail.filter(m => m.to === tester);
   assert.equal(reminders.length, 1);
+  assert.doesNotMatch(reminders[0].body, /already (installed|have)|you.re all set/i);
   assert.ok(reminders[0].body.indexOf(app.CONFIG.groupJoinUrl) >= 0);
   assert.ok(reminders[0].body.indexOf(app.CONFIG.optInUrl) > reminders[0].body.indexOf(app.CONFIG.groupJoinUrl));
   assert.ok(data[1][6].getTime());
