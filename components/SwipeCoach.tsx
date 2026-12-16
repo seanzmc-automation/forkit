@@ -17,7 +17,7 @@ const cues = {
 export type SwipeCue = keyof typeof cues;
 
 // Brief hints live above the actual deck. None intercept gestures, open a
-// room or send a vote. The separate practice deck is available in Friends.
+// room or send a vote. The question mark opens the separate practice deck.
 export function SwipeCoach({ cue }: { cue: SwipeCue }) {
   const lifted = useLaunchSplashLifted();
   const [visible, setVisible] = useState(false);

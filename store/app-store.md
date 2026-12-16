@@ -75,7 +75,7 @@ For Cook In, agree on one recipe. For Dine Out, like the same restaurant, even i
 TIME TO EAT
 A recipe match opens your pick and any instructions it includes. For a real restaurant, get directions, search for delivery or open its Google Maps listing. Call or visit its website when available.
 
-Want a practice round? Open Friends and tap How it works. Practice leaves your votes alone.
+Want a practice round? Tap the question mark on the swipe screen. Your votes stay the same.
 ```
 
 **Support URL**
@@ -102,14 +102,14 @@ https://forkit.seanzmc.com/privacy
 2026 <legal name of the Apple developer account holder>
 ```
 
-**What's New** [484 / 4000]
+**What's New** [446 / 4000]
 
 ```
 Save recipes on this device, build a collection and swipe on just the meals you picked. Friends can join in a browser. Set your group size before inviting so the first two votes won't decide for four.
 
-The first swipe counts. For practice, open Friends and tap How it works. Cook In and Dine Out now slide with the selector.
+The first swipe counts. Tap the question mark to practice without voting. Cook In and Dine Out now slide with the selector.
 
-Read larger text on iPad and the open iPhone Duo. On Duo, use the side toolbar for sound, likes and your saved recipes when choosing what to cook on your own.
+Read larger text on iPad and the open iPhone Duo. On Duo, the side toolbar puts the tutorial, sound and likes together.
 ```
 
 ## TestFlight (external testing)

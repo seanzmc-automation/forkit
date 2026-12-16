@@ -48,7 +48,7 @@ For Cook In, agree on one recipe. For Dine Out, like the same restaurant, even i
 Time to eat
 A recipe match opens your pick and any instructions it includes. For a real restaurant, get directions, search for delivery or open its Google Maps listing. Call or visit its website when available.
 
-Want a practice round? Open Friends and tap How it works. Practice leaves your votes alone.
+Want a practice round? Tap the question mark on the swipe screen. Your votes stay the same.
 ```
 
 **App category:** Food & Drink
@@ -93,5 +93,5 @@ Want a practice round? Open Friends and tap How it works. Practice leaves your v
 - **Release notes** for the testing track (500 chars each language):
 
   ```
-  Save recipes and choose a collection for tonight. Invite friends to vote in the app or in a browser. Set Group size before inviting so two early votes won't decide for four. Switch between Cook In and Dine Out with a slide, try the optional practice round in Friends and enjoy larger text and controls on tablets.
+  Save recipes and choose a collection for tonight. Invite friends to vote in the app or in a browser. Set Group size before inviting so two early votes won't decide for four. Switch between Cook In and Dine Out with a slide, tap the question mark to practice and enjoy larger text and controls on tablets.
   ```

@@ -26,7 +26,6 @@ export function SessionPanel({
   onSetSize,
   onJoin,
   onLeave,
-  onHelp,
   onHistory,
   onClose,
   tourTarget,
@@ -46,7 +45,6 @@ export function SessionPanel({
   onSetSize: (expectedCount: number | null) => boolean;
   onJoin: (code: string) => void;
   onLeave: () => void;
-  onHelp: () => void;
   onHistory: () => void;
   onClose: () => void;
   tourTarget?: React.Ref<React.ComponentRef<typeof View>>;
@@ -208,9 +206,6 @@ export function SessionPanel({
         {shared && <SheetButton label="Leave group" onPress={onLeave} disabled={busy} />}
         {count > 0 && <SheetButton label="Review your swipes" onPress={onHistory} />}
         <View style={styles.links}>
-          <Pressable accessibilityRole="button" onPress={onHelp} style={styles.link}>
-            <Text style={s.link}>How it works</Text>
-          </Pressable>
           <Pressable
             accessibilityRole="link"
             onPress={() => Linking.openURL(new URL("/terms", getApiUrl()).href)}

@@ -40,7 +40,7 @@ background location, no database. All traffic is HTTPS / WSS.
 **Notes**
 
 ```
-The first swipe counts. Short tips appear on the live deck. To practice, open Friends → How it works. Drag a card to see its edge turn green or red. The X closes the tour at any step. Practice does not send votes or invites. New users start on a Cook In recipe. The device remembers the last solo mode. Returning to Dine Out still requires an explicit tap to search. Swipe right to like it, left to pass, or tap View recipe for the ingredients and method. There is no sign-in. Each member gets a random preset food alias in Friends (with a New alias reroll button) and can open How it works.
+The first swipe counts. Short tips appear on the live deck. To practice, tap the question mark (How it works) near the top of the swipe screen or in the iPhone Duo side toolbar. Drag a card to see its edge turn green or red. The X closes the tour at any step. Practice does not send votes or invites. New users start on a Cook In recipe. The device remembers the last solo mode. Returning to Dine Out still requires an explicit tap to search. Swipe right to like it, left to pass, or tap View recipe for the ingredients and method. There is no sign-in. Each member gets a random preset food alias in Friends (with a New alias reroll button).
 
 To test a match, use two devices with Group size set to Automatic.
 1. On the first device, like the first Cook In recipe. Open Friends and tap Invite a friend.
