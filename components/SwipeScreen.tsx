@@ -623,13 +623,16 @@ export function SwipeScreen({ initialCode }: { initialCode?: string }) {
   const countOnly = deck.shared && compactFriends && (fontScale > 1 || available < (members.length > 9 ? 400 : 390));
   const narrow = available < 360 || (available < 400 && fontScale > 1.1);
   const friendsIconOnly = !deck.shared && available < 345 && fontScale > 1.05;
-  const tourDisabled = busy || loadingRound || !!outgoing || !!leaving || waitingForHost || !!tour;
+  // Dim only for waits a person can notice. A card sliding away or a mode
+  // switch also blocks the tour, but briefly enough that dimming would flicker.
+  const tourUnavailable = busy || loadingRound || waitingForHost;
+  const tourDisabled = tourUnavailable || !!outgoing || !!leaving || !!tour;
   const help = !sideBar && (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={TOUR_LABEL}
       disabled={tourDisabled}
-      style={({ pressed }) => [s.headerIcon, helpInDeckBar && s.deckHelp, pressed && s.pressed]}
+      style={({ pressed }) => [s.headerIcon, helpInDeckBar && s.deckHelp, tourUnavailable && s.dim, pressed && s.pressed]}
       onPress={startTour}
     >
       <Ionicons name="help-circle-outline" size={tablet ? 28 : 24} color={Colors.textSecondary} />
@@ -668,7 +671,9 @@ export function SwipeScreen({ initialCode }: { initialCode?: string }) {
         ) : (
           <Text style={s.source} numberOfLines={sourceLines} adjustsFontSizeToFit>Nearby places</Text>
         )}
-        {helpInDeckBar && help}
+        {/* Only the incoming page carries help, so a mode switch shows one.
+            The outgoing page keeps an empty slot so its row does not reflow. */}
+        {helpInDeckBar && (page === deck ? help : <View style={[s.headerIcon, s.deckHelp]} />)}
         {(!recipes || !page.shared) && <Pressable
           accessibilityRole="button"
           accessibilityLabel={recipes ? "My Recipes" : mealLabel + " · " + radiusLabel}
