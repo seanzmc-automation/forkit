@@ -42,11 +42,15 @@ Leave the launch splash out of the store galleries. Apple guideline 2.3.3 says s
 | [iPad Pro 13-inch](screenshots/ipad-2064x2752/) | 2064 × 2752 | Same six views, using the tablet layout |
 | [Google Play phone](screenshots/play/) | 1080 × 1920 | Recipes, ingredients, Your likes, Dine Out, Friends, group match, restaurant match actions, tutorial |
 
-For retakes, use sample places in Dine Out. A sample match shows a notice instead of the restaurant actions, so the restaurant match actions view (`05-head-out-or-order-in.png` on Apple devices, `07-head-out-or-order-in.png` on Play) opens `/match` directly with the made-up Bella Napoli dish plus a placeholder `placeId`, `phone` and `website`. Use an isolated capture build to set the card order and open this route. Keep fixtures and any changes to link handling out of the shipping app. For Friends and the match, use a local Cook In room with two members who like the same recipe. Dismiss system permission prompts before capture. Render the Play feature graphic again when the swipe or match image changes.
+For retakes, use sample places in Dine Out. Sample matches show a notice. To reproduce the restaurant actions view (`05-head-out-or-order-in.png` on Apple devices, `07-head-out-or-order-in.png` on Play), use an isolated capture build to pass the fictional Bella Napoli dish with a placeholder `placeId`, `phone` and `website` through [`matchRoute({ dish })`](../lib/match-route.ts). Opening `/match` directly cannot supply a dish. Keep fixtures out of the shipping app. For Friends and the match, use a local Cook In room with two members who like the same recipe. Dismiss system permission prompts before capture. Render the Play feature graphic again when the swipe or match image changes.
 
 ## Preview handoff
 
 Stage the files below from the matching 1.0.9 draft in the private library under `6 App & Store/Store Listing Previews` into the ignored `store/previews/` folder when ready. Each cut is 26 seconds at 30 fps. The poster is frame 120 at four seconds. The App Store cuts retain native control size. The larger switch is an editorial cue in the marketing film only.
+
+Run [`node store/check-media.js`](check-media.js) locally with `ffprobe` available. It checks the five screenshot sets, both Play graphics and the four configured Apple previews against this draft. A fresh clone will report missing private files until you stage them. Loading the metadata config alone only lists their paths. The check reads local files and never calls a store.
+
+The December 12 draft predates the question mark on the swipe screen. Compare each screenshot, preview and poster with the signed candidate, especially Friends, the tutorial and the Duo toolbar. Retake outdated views and check the Play feature graphic. A passing file check cannot verify the UI or the live store inventory.
 
 | Screenshot set | Preview type | File | Video |
 | --- | --- | --- | --- |
