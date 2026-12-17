@@ -47,7 +47,9 @@ export default defineRailway(() => {
     source: github("seanzmc/forkit", { branch: "main", checkSuites: false }),
     build: {
       builder: "NIXPACKS" as const,
-      buildCommand: "npm run server:build",
+      // The room API serves the same-origin guest. Stop the build if either
+      // step fails so an incomplete image cannot silently drop browser voting.
+      buildCommand: "npm run server:build && node scripts/build-guest.mjs",
       watchPatterns: SERVER_WATCH_PATTERNS,
     },
     start: "npm run server:prod",

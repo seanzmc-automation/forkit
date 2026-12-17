@@ -2,10 +2,10 @@
 
 ## Browser guests and invite pages
 
-The repository can build a same-origin browser guest alongside the room server. CI builds and checks it locally. Activation is a separate hosting change and needs a quiet window as a server restart clears rooms.
+Both room services in [Railway configuration](../.railway/railway.ts) build the API and same-origin browser guest together. CI runs the same two steps and checks the invite, guest entry and assets. Merging the configuration alone does not update Railway. A room server restart clears rooms, so use a quiet window.
 
-1. After approval, use `npm run server:build && node scripts/build-guest.mjs` on the room service, first on staging. Keep one replica. The public website service needs no guest build. Existing app links and `/get` keep their current hosts.
-2. Verify that `dist/guest` is present in the running image. Follow a staging invitation in a new browser, check both devices agree on the deck, refresh, vote and open a result. Verify installed apps still receive universal links. The link page falls back to app and download options without a guest export.
+1. Review `railway config plan`. For first activation, change only the **staging** service's build command to `npm run server:build && node scripts/build-guest.mjs` in Railway after approval. A project-wide apply can change both services at once. Keep one replica and the [staging origin](environment.md#staging-railway-service-forkit-server-staging). The public website service needs no guest build.
+2. Check the deployed commit at `/api/health`. A GET of `/join/DEMO42` must include `href="/swipe/DEMO42"` in the HTML and `/swipe/DEMO42` must serve the app. These route checks do not create a room. Follow a real staging invitation in a new browser, check both devices agree on the deck, refresh, vote and open a result. Verify installed apps still receive universal links. After staging passes, review the plan again before an authorized production rollout and repeat the checks. Without an export the link page falls back to app and download options.
 3. Ship guest changes with a planned room server rollout. The existing watch list deliberately skips client-only edits. Rebuild the guest when its app revision changes and record the served revision, or explicitly widen those watches and the paired sync and deploy checks after reviewing room loss.
 4. To roll back, restore the prior server image and build command. Verify native entry and manual code entry, then the public site. No browser votes or rooms survive a server restart.
 

@@ -153,11 +153,11 @@ function configureExpoAndLanding(
   if (browserReady) {
     const sendGuest = (_req: Request, res: Response) => {
       res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex" });
-      res.sendFile(guestEntry);
+      res.sendFile("index.html", { root: guestRoot });
     };
     app.use("/_expo", express.static(path.join(guestRoot, "_expo"), { immutable: true, maxAge: "1y" }));
     app.use("/assets", express.static(path.join(guestRoot, "assets"), { immutable: true, maxAge: "1y" }));
-    app.get("/favicon.ico", (_req, res) => res.sendFile(path.join(guestRoot, "favicon.ico")));
+    app.get("/favicon.ico", (_req, res) => res.sendFile("favicon.ico", { root: guestRoot }));
     app.get(["/swipe/:code", "/session/:code", "/match", "/notices", "/home"], sendGuest);
     app.get("/", (req, res, next) => {
       if (typeof req.query.room === "string" && /^[A-Z0-9]{4,8}$/i.test(req.query.room)) sendGuest(req, res);

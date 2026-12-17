@@ -66,7 +66,14 @@ async function checkInviteAfterSwiping() {
     const browser = await fetch(origin + "/swipe/" + code);
     assert.equal(browser.status, 200);
     assert.equal(browser.headers.get("referrer-policy"), "no-referrer");
-    const assets = [...(await browser.text()).matchAll(/<script src="(\/_expo\/[^"]+)"/g)];
+    const entry = await browser.text();
+    for (const route of ["/?room=" + code, "/session/" + code, "/match"]) {
+      const reload = await fetch(origin + route, { signal, redirect: "error" });
+      assert.equal(reload.status, 200);
+      assert.equal(await reload.text(), entry);
+    }
+    assert.equal((await fetch(origin + "/favicon.ico", { method: "HEAD", signal })).status, 200);
+    const assets = [...entry.matchAll(/<script src="(\/_expo\/[^"]+)"/g)];
     assert.ok(assets.length);
     for (const [, asset] of assets) assert.equal((await fetch(origin + asset, { method: "HEAD" })).status, 200);
     assert.equal((await fetch(origin + "/join/invalid-code")).status, 400);
