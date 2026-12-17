@@ -20,7 +20,7 @@ ForkIt: Swipe to Decide
 Vote on your recipes or nearby restaurants with friends. No sign-in needed.
 ```
 
-**Full description** [2112 / 4000]
+**Full description** [2238 / 4000]
 
 Play's metadata policy frowns on all-caps text, so this is the App Store
 text with sentence-case headings.
@@ -32,7 +32,9 @@ Cook in
 Tap View recipe to check ingredients and steps before you vote. Change the servings, check off what you have and share the shopping list. Save a favorite to My Recipes without voting for it.
 
 Your regulars
-Choose the three meals your crew likes to cook or make a collection for next week. Add a recipe by name, type or paste the details, or preview a supported recipe link. Review the text before saving. Your library stays on this device. If you choose to share personal recipes, anyone with the room code can join the open vote and read the ones you picked.
+Choose the three meals your crew likes to cook or make a collection for next week. Add a recipe by name, type or paste the details, or preview a supported recipe link. Review the text before saving. Your library stays on this device.
+
+To invite friends to vote on personal recipes, accept the sharing terms first. Anyone with the room code can join an open vote and read the recipes you picked. In Friends, tap Report or block to flag a recipe or block its author on this device.
 
 Dine out
 Choose breakfast, lunch or dinner and set a distance. Browse by restaurant or dish. Tap the sides of a restaurant card to see other options. ForkIt checks opening hours when available and labels suggestions, illustrations and sample places. Stick with Cook In if you prefer to skip location.
@@ -90,8 +92,21 @@ Want a practice round? Tap the question mark on the swipe screen. Your votes sta
   Google Group) was sent for review on 29 October 2026 with build 8, and
   `eas submit` sends new builds there (`track: "alpha"` in eas.json).
   Testers join with the [Android tester guide](https://forkit.seanzmc.com/android) ([source](../website/templates/android-testers-guide.html)).
-- **Release notes** for the testing track (500 chars each language):
 
-  ```
-  Save recipes and choose a collection for tonight. Invite friends to vote in the app or in a browser. Set Group size before inviting so two early votes won't decide for four. Switch between Cook In and Dine Out with a slide, tap the question mark to practice and enjoy larger text and controls on tablets.
-  ```
+### Release notes for closed testing
+
+Use the en-US text for the matching release only. These [Play release notes](https://support.google.com/googleplay/android-developer/answer/9859348?hl=en) are separate from the main listing. Confirm the version code in Play Console after submission.
+
+**Alpha 25** [285 / 500]
+
+```
+Save your favorite recipes on this device, organize them into collections and swipe on just the meals you picked. Expecting four people? Set Group size to four before inviting so it takes three likes to decide. Your first swipe counts. Switch between Cook In and Dine Out with a slide.
+```
+
+**Next 1.0.9 build** [360 / 500]
+
+Hold for a build with recipe safety controls and verified browser voting.
+
+```
+Pick a collection in My Recipes and invite friends to vote in the app or a browser. Review the sharing terms and choose which recipes the group can see. In Friends, tap Report or block to flag a recipe or block its author on this device. Set Group size before inviting so two early votes won't decide for four. Tap the question mark to practice without voting.
+```

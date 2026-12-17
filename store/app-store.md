@@ -27,7 +27,7 @@ content?" → **Yes**, and "I have the necessary rights". The app shows
 restaurant data from Google Places with attribution in the app. Dine Out uses
 ForkIt artwork, including labeled AI illustrations of selected menu items.
 Example dish photos from Wikimedia Commons carry their CC credits on each card.
-The host confirms before sharing personal recipe text. Link imports exclude publisher images.
+The host accepts the sharing terms before inviting others to vote on personal recipes. Link imports exclude publisher images.
 Cook In and sample restaurant stock photos use the Unsplash License (see
 [content-rights.md](content-rights.md)). Gemini Maps grounding and spoonacular
 are off in production; if either is turned on, update this answer first.
@@ -35,6 +35,8 @@ are off in production; if either is turned on, update this answer first.
 **Age rating:** see [review-and-privacy.md](review-and-privacy.md#age-rating).
 
 ## Version 1.0.9
+
+Hold the listing and TestFlight text for the candidate with recipe safety controls and verified browser voting. Build 31 predates those controls.
 
 **Promotional text** [128 / 170] — editable any time without a new build.
 
@@ -50,7 +52,7 @@ they are left out here.
 food,restaurant,group,friends,where to eat,what to eat,menu,dish,date night,lunch,recipe,vote,meal
 ```
 
-**Description** [2112 / 4000]
+**Description** [2238 / 4000]
 
 ```
 Can't agree on dinner? Swipe right on recipes or nearby restaurants you'd try. Swipe left to pass. Tap Undo if you change your mind. Start on your own and invite someone when you're ready. No sign-in required.
@@ -59,7 +61,9 @@ COOK IN
 Tap View recipe to check ingredients and steps before you vote. Change the servings, check off what you have and share the shopping list. Save a favorite to My Recipes without voting for it.
 
 YOUR REGULARS
-Choose the three meals your crew likes to cook or make a collection for next week. Add a recipe by name, type or paste the details, or preview a supported recipe link. Review the text before saving. Your library stays on this device. If you choose to share personal recipes, anyone with the room code can join the open vote and read the ones you picked.
+Choose the three meals your crew likes to cook or make a collection for next week. Add a recipe by name, type or paste the details, or preview a supported recipe link. Review the text before saving. Your library stays on this device.
+
+To invite friends to vote on personal recipes, accept the sharing terms first. Anyone with the room code can join an open vote and read the recipes you picked. In Friends, tap Report or block to flag a recipe or block its author on this device.
 
 DINE OUT
 Choose breakfast, lunch or dinner and set a distance. Browse by restaurant or dish. Tap the sides of a restaurant card to see other options. ForkIt checks opening hours when available and labels suggestions, illustrations and sample places. Stick with Cook In if you prefer to skip location.
@@ -102,10 +106,12 @@ https://forkit.seanzmc.com/privacy
 2026 <legal name of the Apple developer account holder>
 ```
 
-**What's New** [446 / 4000]
+**What's New** [610 / 4000]
 
 ```
 Save recipes on this device, build a collection and swipe on just the meals you picked. Friends can join in a browser. Set your group size before inviting so the first two votes won't decide for four.
+
+Review the sharing terms before inviting friends to vote on personal recipes. In Friends, tap Report or block to flag a recipe or block its author on this device.
 
 The first swipe counts. Tap the question mark to practice without voting. Cook In and Dine Out now slide with the selector.
 
@@ -127,7 +133,8 @@ Pick dinner with friends on iPhone or iPad. Try a collection of your own recipes
 • Rotate your iPad with Friends open, then close it and swipe again. Check that your place in the deck and your votes are preserved. On iPhone, check that ForkIt stays in portrait.
 • On iPhone Duo, check the top corners and side toolbar. Save a recipe, like a card and open the device. Check that Your likes still has it. Try a larger system text size on both displays.
 • Set Group size to four. Invite a browser guest, refresh the tab and confirm the member count stays the same. Check that two likes wait for a third.
-• Save two built-in recipes and a dish of your own. Make a collection, choose it and invite someone. Try Keep private first. After confirming, verify the second device sees only your picks.
+• Save two built-in recipes and a fictional recipe of your own. Make a collection and invite a friend. Try Keep private first. Check that sharing requires agreement to the terms and that the second device sees only the selected recipes.
+• Open Report or block in Friends or on a personal recipe match. Check that you can cancel without sending a report. In a test group, choose Block author and leave. Try another invitation with a personal recipe from that device and confirm the recipe stays hidden.
 • Join a shared room across two devices and confirm each member receives a distinct preset food alias in Friends (never "Guest"), and tap New alias to reroll it without collisions.
 • Go offline (airplane mode), open Friends, and tap Leave group in a shared room. Confirm the pending-leave notice appears, then go back online and confirm it clears automatically and no match notification arrives when the rest of the group matches.
 • Start a room, swipe a few cards immediately after opening, background or force-close ForkIt, then reopen it and confirm your swipes and place in the room are restored.
