@@ -4,6 +4,7 @@ import {
   CLIENT_LOCKFILE_PATH,
   CLIENT_PATHS,
   SERVER_PATHS,
+  checkRoomRelease,
   evaluateLag,
   evaluatePlatformApp,
   formatChangedPaths,
@@ -354,5 +355,64 @@ describe("isValidCommitSha and isValidUpdateGroupId", () => {
     assert.equal(isValidUpdateGroupId("39ca2d5c;id"), false);
     assert.equal(isValidUpdateGroupId("--json"), false);
     assert.equal(isValidUpdateGroupId(""), false);
+  });
+});
+
+describe("room release check", () => {
+  const main = "b".repeat(40);
+  const url = "https://rooms.example/api/health";
+  async function check({ files = [], moderation = true, invite = true, script = true, ref = "a".repeat(40) } = {}) {
+    const history = makeFakeGit({ behindCount: 2, diffByPathSet: new Map([["*", files]]) });
+    const seen = [];
+    const result = await checkRoomRelease({
+      main, url,
+      git: args => args[0] === "merge-base" ? "" : history(args),
+      request: async (target, { method, redirect }) => {
+        seen.push([target.origin, method, target.pathname, redirect]);
+        switch (target.pathname) {
+          case "/api/health": return Response.json({ status: "ok", commit: ref, recipeModeration: moderation });
+          case "/join/DEMO42": return new Response(invite ? '<a href="/swipe/DEMO42">' : "Get the app");
+          case "/swipe/DEMO42": return new Response('<script src="/_expo/static/js/web/entry-test.js" defer></script>');
+          case "/_expo/static/js/web/entry-test.js":
+            return new Response(null, { headers: { "Content-Type": script ? "text/javascript" : "text/html" } });
+          default: throw new Error("Unexpected request");
+        }
+      },
+    });
+    assert.deepEqual(seen.map(([origin, method, route, redirect]) =>
+      [origin === "https://rooms.example", method, route, redirect]), [
+      [true, "GET", "/api/health", "error"],
+      [true, "GET", "/join/DEMO42", "error"],
+      [true, "GET", "/swipe/DEMO42", "error"],
+      [true, "HEAD", "/_expo/static/js/web/entry-test.js", "error"],
+    ]);
+    return result;
+  }
+
+  it("allows unrelated commits and checks only public static paths and health", async () => {
+    assert.equal((await check({ files: ["store/app-store.md"] })).ok, true);
+  });
+
+  it("flags a public template change as a stale browser export", async () => {
+    const result = await check({ files: ["public/index.html"] });
+    assert.equal(result.ok, false);
+    assert.match(result.detail, /browser app changed \(public\/index\.html\)/);
+    assert.doesNotMatch(result.detail, /server changed/);
+  });
+
+  it("finds stale server and guest code independently of the deploy triggers", async () => {
+    const result = await check({ files: ["server/places.ts", "components/SwipeScreen.tsx"] });
+    assert.equal(result.ok, false);
+    assert.match(result.detail, /server changed .*server\/places/);
+    assert.match(result.detail, /browser app changed .*SwipeScreen/);
+  });
+
+  it("flags unavailable features and rejects an HTML fallback for a JavaScript asset", async () => {
+    const result = await check({ moderation: false, invite: false, script: false });
+    assert.equal(result.ok, false);
+    assert.match(result.detail, /moderation unavailable/);
+    assert.match(result.detail, /invite unavailable/);
+    assert.match(result.detail, /entry or scripts/);
+    assert.equal((await check({ ref: "missing" })).ok, false);
   });
 });

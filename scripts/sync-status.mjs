@@ -4,6 +4,7 @@
 // newest iOS/Android code (store build or over-the-air update).
 //
 //   npm run sync:status
+//   npm run sync:status -- --rooms   (staging and production, no EAS calls)
 //
 // Needs git and network access; the server check uses the public health
 // endpoint, the app checks use eas-cli (logged in as the project owner).
@@ -15,6 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HEALTH_URL = "https://forkit-server-production.up.railway.app/api/health";
+const STAGING_HEALTH_URL = "https://forkit-server-staging.up.railway.app/api/health";
 const WEBSITE_HEALTH_URL = "https://forkit-website-production.up.railway.app/api/health";
 
 // Everything that goes into the app binary or its JS bundle. A change outside
@@ -167,6 +169,52 @@ export function evaluatePlatformApp({ platform, build, submissions, updateState,
   return { ok, detail: `${what}${suffix}` };
 }
 
+// A Railway health check alone cannot tell us whether a deployment included
+// the web export. Read the static invite and entry without joining a room.
+export async function checkRoomRelease({ url, main, git, request = fetch }) {
+  const signal = AbortSignal.timeout(15000);
+  const problems = [];
+  const read = async (route, method = "GET") => {
+    const response = await request(new URL(route, url), { method, signal, redirect: "error" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return response;
+  };
+  let sha;
+  try {
+    const health = await (await read("/api/health")).json();
+    if (health.status !== "ok") problems.push("unhealthy");
+    if (health.recipeModeration !== true) problems.push("recipe moderation unavailable");
+    if (!isValidCommitSha(health.commit)) throw new Error("missing commit");
+    sha = health.commit;
+    git(["merge-base", "--is-ancestor", sha, main]);
+    for (const [areaLabel, paths] of [
+      ["server", [...SERVER_PATHS, "scripts/moderate-recipes.mjs"]],
+      ["browser app", [...CLIENT_PATHS, "public", "scripts/build-guest.mjs"]],
+    ]) {
+      const lag = evaluateLag({ sha, main, paths, areaLabel, git });
+      if (lag) problems.push(lag.text);
+    }
+  } catch {
+    problems.push("could not verify health and deployed revision against main");
+  }
+  try {
+    const invite = await (await read("/join/DEMO42")).text();
+    if (!invite.includes('href="/swipe/DEMO42"')) problems.push("browser invite unavailable");
+    const page = await (await read("/swipe/DEMO42")).text();
+    const scripts = [...page.matchAll(/<script\b[^>]*\bsrc="(\/_expo\/static\/js\/web\/[\w.-]+\.js)"/g)];
+    if (!scripts.length || !scripts.some(([, src]) => src.includes("/entry-")))
+      throw new Error("missing web entry");
+    for (const [, src] of scripts) {
+      const asset = await read(src, "HEAD");
+      if (!asset.headers.get("content-type")?.includes("javascript"))
+        throw new Error("expected JavaScript");
+    }
+  } catch {
+    problems.push("could not load browser entry or scripts");
+  }
+  return { ok: !problems.length, detail: [short(sha), ...problems].join(" · ") };
+}
+
 async function main() {
   const git = (args) =>
     execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -192,6 +240,15 @@ async function main() {
   git(["fetch", "--quiet", "origin", "main"]);
   const mainSha = git(["rev-parse", "origin/main"]);
   console.log(`origin/main is ${short(mainSha)} ${git(["log", "-1", "--format=%s", "origin/main"])}\n`);
+
+  if (process.argv.includes("--rooms")) {
+    for (const [label, url] of [["staging", STAGING_HEALTH_URL], ["production", HEALTH_URL]]) {
+      const result = await checkRoomRelease({ url, main: mainSha, git });
+      line(result.ok, label, result.detail);
+    }
+    process.exitCode = behindAny ? 1 : 0;
+    return;
+  }
 
   // Local main checkout (the first worktree), even when run from a linked one.
   const repo = git(["worktree", "list", "--porcelain"]).match(/^worktree (.+)$/m)[1];

@@ -71,6 +71,14 @@ Its settings (builder, build and start commands, healthcheck, restart policy, re
 
 **Replicas must stay 1.** Session state is an in-memory `Map`, so a second replica would split members of one session across servers. Any deploy of the app server also drops every live session.
 
+### Room service checks for 1.0.9
+
+Run `npm run sync:status -- --rooms` before a rollout and after each service deploys. It fetches `origin/main` and checks staging and production separately. It reads public health, invitation HTML, the browser entry and JavaScript headers without creating or joining a room. It does not call EAS or change Railway.
+
+- A healthy server can still lack a merged fix. Compare the reported revision and changed paths with the intended build. A client-only change may leave the guest bundle behind because it does not trigger a room service deploy. Unrelated documentation changes do not count.
+- The check exits 1 while either service is behind, cannot be verified, lacks the browser invitation or assets, or reports no recipe moderation store. During staged rollout, check the staging line first. A passing line cannot confirm the contents of a cached bundle, private volume durability or human review coverage.
+- Before enabling production, exercise a real staging invitation with the candidate builds. Check browser reload and matching, native link entry, a sparse Dine Out search, and reporting and blocking with fictional recipes. Check the private queue and verify the website and store disclosures. Use the same approved revision for production and repeat the public checks.
+
 ## Website
 
 The website ([website/](../website/)) is a separate service so that changing a page never restarts the app server. It keeps no state. The app and invite links use the app server's own address, not `forkit.seanzmc.com`.
