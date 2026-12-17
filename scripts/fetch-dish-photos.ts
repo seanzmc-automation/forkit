@@ -31,6 +31,13 @@ const OUT_DIR = path.join(ROOT, "assets", "dishes");
 const MANIFEST = path.join(ROOT, "server", "dish-photos.json");
 const COMMONS_API = "https://commons.wikimedia.org/w/api.php";
 
+// These two file pages request the photographer's name. Commons imageinfo
+// supplies her account name instead. Match the source, never the dish.
+const STIERCH_CREDITS = new Set([
+  "https://commons.wikimedia.org/wiki/File:Impossible_Burger_-_Gott's_Roadside-_2018_-_Stierch.jpg",
+  "https://commons.wikimedia.org/wiki/File:Reel_and_Brand_-_September_2021_-_Sarah_Stierch_05.jpg",
+]);
+
 // Default is "wiki:<dish name>". Generic names map to the closest article or
 // a Commons search.
 const SOURCES: Record<string, string> = {
@@ -312,6 +319,12 @@ async function main() {
     await new Promise((r) => setTimeout(r, 300));
   }
 
+  // Also refresh credits on retained images without downloading new bytes.
+  for (const photo of Object.values(manifest)) {
+    if (photo.author === "Missvain" && STIERCH_CREDITS.has(decodeURI(photo.pageUrl))) {
+      photo.author = "Sarah Stierch";
+    }
+  }
   const sorted = Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)));
   fs.writeFileSync(MANIFEST, JSON.stringify(sorted, null, 2) + "\n");
   console.log(`Saved ${Object.keys(sorted).length} photos.`);

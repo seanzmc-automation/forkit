@@ -741,6 +741,27 @@ describe("Dine Out discovery and artwork", () => {
     });
   }
 
+  it("passes the photographer's requested name through to the example photo credit", () => {
+    const out = runFixture(`
+      const { fetchNearbyRestaurants } = await import("./server/places.ts");
+      globalThis.fetch = async () => Response.json({ places: [
+        // Each gets three suggestions. Two French places cover all four dishes.
+        { id: "bistro", displayName: { text: "Local Bistro" }, types: ["french_restaurant"] },
+        { id: "cafe", displayName: { text: "Village Cafe" }, types: ["french_restaurant"] },
+        { id: "greens", displayName: { text: "Local Greens" }, types: ["vegan_restaurant"] },
+      ] });
+      const room = await fetchNearbyRestaurants(28, -82, 3000, "dinner", { day: 5, minutes: 1080 });
+      process.stdout.write(JSON.stringify(room.dishes));
+    `);
+    const dishes = JSON.parse(out) as Dish[];
+    for (const name of ["Steak Frites", "Impossible Burger"]) {
+      const credit = dishes.find(dish => dish.name === name)?.photoCredit;
+      assert.equal(credit?.author, "Sarah Stierch");
+      assert.equal(credit?.license, "CC BY 4.0");
+      assert.match(credit.pageUrl, /Stierch/);
+    }
+  });
+
   it("fills a sparse late dinner within 10 miles and reports each drop without identifying places", () => {
     const out = runFixture(`
       const { fetchNearbyRestaurants } = await import("./server/places.ts");
