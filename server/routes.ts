@@ -27,22 +27,26 @@ import { selectedRecipes } from "../shared/recipe-selection";
 import { validGroupSize } from "../shared/voting";
 import { encodeDeck } from "../shared/menu-deck";
 import { normalizeRoomCode } from "../shared/room-code";
+import { resolvePublicOrigin, type PublicOrigin } from "./origin";
 import { attachWebSocket } from "./ws";
 
 export async function registerRoutes(
   app: Express,
-  options?: { allowedOrigins?: ReadonlySet<string>; env?: Record<string, string | undefined> }
+  options?: { allowedOrigins?: ReadonlySet<string>; env?: Record<string, string | undefined>; publicOrigin?: PublicOrigin }
 ): Promise<Server> {
   logIntegrations();
 
+  const env = options?.env ?? process.env;
+  const publicOrigin = options?.publicOrigin ?? resolvePublicOrigin(env);
   const httpServer = createServer(app);
-  attachWebSocket(httpServer, options);
+  attachWebSocket(httpServer, { ...options, publicOrigin });
 
   setInterval(cleanupStaleSessions, 300000).unref();
 
   app.get("/api/health", (_req, res) => {
     res.json({
       status: "ok",
+      origin: publicOrigin.origin,
       sessions: sessions.size,
       uptime: Math.round(process.uptime()),
       // Set by Railway for deploys from GitHub. The verify-deploy workflow
@@ -188,7 +192,12 @@ export async function registerRoutes(
     sessions.set(code, session);
     res.json(
       swipeFirst === true
-        ? { code, session: getSessionState(session), dishes: encodeDeck(dishes, req.body?.supportsMenuDeck === true) }
+        ? {
+            code,
+            session: getSessionState(session),
+            dishes: encodeDeck(dishes, req.body?.supportsMenuDeck === true),
+            inviteOrigin: publicOrigin.origin,
+          }
         : { code, mode, dishCount: dishes.length }
     );
   });

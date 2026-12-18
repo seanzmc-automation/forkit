@@ -1,12 +1,13 @@
 import { Platform, Share } from "react-native";
+import { buildJoinLink } from "../shared/invite-url";
 import { getApiUrl } from "./query-client";
 
-export function joinLink(code: string): string {
-  return new URL(`join#${code.toUpperCase()}`, getApiUrl()).href;
+export function joinLink(code: string, inviteOrigin?: string): string {
+  return buildJoinLink(code, getApiUrl(), inviteOrigin ?? process.env.EXPO_PUBLIC_INVITE_ORIGIN);
 }
 
-export async function shareSessionCode(code: string): Promise<string> {
-  const url = joinLink(code);
+export async function shareSessionCode(code: string, inviteOrigin?: string): Promise<string> {
+  const url = joinLink(code, inviteOrigin);
   try {
     if (Platform.OS === "web") {
       if (navigator.share) {

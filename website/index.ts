@@ -2,11 +2,12 @@
 // can restart at any time. The app server is server/index.ts.
 import express from "express";
 import * as path from "path";
-import { DEFAULT_PRODUCTION_ORIGIN, resolvePublicOrigin } from "../server/origin";
+import { resolvePublicOrigin, resolveRoomOrigin } from "../server/origin";
 import { normalizeRoomCode } from "../shared/room-code";
 import { registerWebsite } from "./site";
 
 const port = parseInt(process.env.PORT || "5001", 10);
+const roomOrigin = resolveRoomOrigin(process.env);
 const publicOrigin = resolvePublicOrigin(
   {
     ...process.env,
@@ -32,11 +33,11 @@ app.get("/api/health", (_req, res) => {
 // Fragment invites preserve #CODE on 302; legacy /join/:code moves to a fragment
 // so the room server's HTTP logs never record the code either.
 app.get("/join", (_req, res) => {
-  res.redirect(302, `${DEFAULT_PRODUCTION_ORIGIN}/join`);
+  res.redirect(302, `${roomOrigin}/join`);
 });
 app.get("/join/:code", (req, res) => {
   const code = normalizeRoomCode(req.params.code);
-  res.redirect(302, code ? `${DEFAULT_PRODUCTION_ORIGIN}/join#${code}` : `${DEFAULT_PRODUCTION_ORIGIN}/join`);
+  res.redirect(302, code ? `${roomOrigin}/join#${code}` : `${roomOrigin}/join`);
 });
 
 registerWebsite(app, publicOrigin);

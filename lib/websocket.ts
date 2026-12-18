@@ -53,7 +53,7 @@ export type SessionState = {
 // member at once instead of keeping them as away), ping. Received by the client:
 export type WsMessage = RoomMessage<Dish[]>;
 type RoomMessage<DeckPayload> =
-  | { type: "joined"; session: SessionState; dishes: DeckPayload; isHost: boolean }
+  | { type: "joined"; session: SessionState; dishes: DeckPayload; isHost: boolean; inviteOrigin?: string }
   | { type: "member_joined"; session: SessionState }
   | { type: "member_left"; memberId: string; session: SessionState }
   | { type: "game_started"; session: SessionState; dishes: DeckPayload }

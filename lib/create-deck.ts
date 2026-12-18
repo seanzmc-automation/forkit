@@ -7,7 +7,7 @@ import type { Dish } from "./food-data";
 import type { SessionState } from "./websocket";
 import type { DeckState } from "./swipe-deck-reducer";
 
-export async function createDeck(body: object): Promise<{ code: string; dishes: Dish[]; session: SessionState }> {
+export async function createDeck(body: object): Promise<{ code: string; dishes: Dish[]; session: SessionState; inviteOrigin?: string }> {
   const res = await apiRequest("POST", "/api/sessions", { ...body, swipeFirst: true, supportsMenuDeck: true });
   const room = await res.json();
   if (room.dishes) room.dishes = decodeDeck(room.dishes);

@@ -52,6 +52,7 @@ async function instantRoom(body) {
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.session.status, "swiping");
+  assert.equal(typeof result.inviteOrigin, "string");
   return result;
 }
 
@@ -106,6 +107,7 @@ async function checkInviteAfterSwiping() {
   });
   assert.equal(badLookup.status, 400);
   const host = await join(code, "Host", { swipes: { r3: "pass", r1: "like" }, round: 1 });
+  assert.equal(typeof host.joined.inviteOrigin, "string");
   assert.equal(snapshotCount(host.joined, host.id), 2);
   host.send({ type: "swipe", dishId: "r2", vote: "like" });
   host.send({ type: "ping" });

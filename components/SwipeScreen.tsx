@@ -308,12 +308,12 @@ export function SwipeScreen({
     if (touring || !liveDeck.code || !liveDeck.shared || !connected || !sharePending.current || panel !== "friends") return;
     sharePending.current = false;
     const code = liveDeck.code;
-    void shareSessionCode(code).then((hint) => {
+    void shareSessionCode(code, liveDeck.inviteOrigin).then((hint) => {
       if (mounted.current && roomStateRef.current.deck.code === code) {
         dispatchRoom({ type: "set_notice", notice: hint });
       }
     });
-  }, [connected, dispatchRoom, liveDeck.code, liveDeck.shared, panel, touring]);
+  }, [connected, dispatchRoom, liveDeck.code, liveDeck.inviteOrigin, liveDeck.shared, panel, touring]);
   useEffect(() => {
     if (Platform.OS !== "web" || !focused) return;
     if (initialCode) {
@@ -421,6 +421,7 @@ export function SwipeScreen({
       dishes: found.dishes,
       settings,
       code: found.code,
+      inviteOrigin: found.inviteOrigin,
       session: found.session,
       history: [],
       dishIndex: 0,
@@ -477,13 +478,13 @@ export function SwipeScreen({
   }
   async function invite(consent: boolean) {
     if (deck.shared && connected && deck.code) {
-      dispatchRoom({ type: "set_notice", notice: await shareSessionCode(deck.code) });
+      dispatchRoom({ type: "set_notice", notice: await shareSessionCode(deck.code, deck.inviteOrigin) });
       return;
     }
     await run(async () => {
       sharePending.current = true;
       const current = roomStateRef.current.deck;
-      let createdRoom: { code: string; dishes: Dish[]; session: SessionState } | undefined;
+      let createdRoom: { code: string; dishes: Dish[]; session: SessionState; inviteOrigin?: string } | undefined;
       if (!current.code && current.mode === "cook-in") {
         createdRoom = await shareRecipes(current, consent);
         if (!mounted.current) return;

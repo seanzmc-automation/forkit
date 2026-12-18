@@ -26,14 +26,20 @@ import {
 import { describeRequestError } from "../server/error-log";
 import { extractGroundedSources, menuGroundingEnabled } from "../server/menu-grounding";
 import {
+  appleAppSiteAssociationComponents,
+  canonicalBrowserRedirect,
+  DEFAULT_PRODUCTION_HOST,
   escapeHtml,
   escapeJsString,
   isAllowedBrowserOrigin,
   isAllowedWebSocketOrigin,
   isLocalDevOrigin,
+  PRODUCTION_BROWSER_HOST,
   resolveAllowedOrigins,
   resolvePublicOrigin,
+  resolveRoomOrigin,
   resolveWebsiteOrigin,
+  STAGING_HOST,
   websiteRedirect,
 } from "../server/origin";
 import { sanitizePlaceAttributions, suggestedDishesFor } from "../server/places";
@@ -126,6 +132,80 @@ describe("website redirects from the app server", () => {
     ]) {
       assert.equal(websiteRedirect(site, url), null, url);
     }
+  });
+});
+
+describe("room origin resolution and canonical browser redirects", () => {
+  const branded = { origin: "https://play.forkit.seanzmc.com", host: "play.forkit.seanzmc.com" };
+  const legacyHost = "forkit-server-production.up.railway.app";
+
+  it("validates ROOM_ORIGIN and falls back to DEFAULT_PRODUCTION_ORIGIN", () => {
+    assert.equal(resolveRoomOrigin({}), "https://forkit-server-production.up.railway.app");
+    assert.equal(
+      resolveRoomOrigin({ ROOM_ORIGIN: "https://play.forkit.seanzmc.com/" }),
+      "https://play.forkit.seanzmc.com"
+    );
+    assert.equal(
+      resolveRoomOrigin({ ROOM_ORIGIN: "https://evil.example/path" }),
+      "https://forkit-server-production.up.railway.app"
+    );
+  });
+
+  it("redirects legacy production browser routes to the branded origin while keeping API, WS, and well-known routes intact", () => {
+    assert.equal(canonicalBrowserRedirect(legacyHost, branded, "/join"), "https://play.forkit.seanzmc.com/join");
+    assert.equal(canonicalBrowserRedirect(legacyHost, branded, "/join/abc234"), "https://play.forkit.seanzmc.com/join#ABC234");
+    assert.equal(canonicalBrowserRedirect(legacyHost, branded, "/join/invalid-code"), null);
+    assert.equal(canonicalBrowserRedirect(legacyHost, branded, "/swipe"), "https://play.forkit.seanzmc.com/swipe");
+    assert.equal(canonicalBrowserRedirect(legacyHost, branded, "/swipe/abc234"), "https://play.forkit.seanzmc.com/swipe#ABC234");
+    assert.equal(canonicalBrowserRedirect(legacyHost, branded, "/session/abc234"), "https://play.forkit.seanzmc.com/swipe#ABC234");
+    assert.equal(canonicalBrowserRedirect(legacyHost, branded, "/match"), "https://play.forkit.seanzmc.com/match");
+    assert.equal(canonicalBrowserRedirect(legacyHost, branded, "/match?code=abc234"), "https://play.forkit.seanzmc.com/swipe#ABC234");
+    assert.equal(canonicalBrowserRedirect(legacyHost, branded, "/?room=1"), "https://play.forkit.seanzmc.com/home");
+    assert.equal(canonicalBrowserRedirect(legacyHost, branded, "/?room=abc234"), "https://play.forkit.seanzmc.com/swipe#ABC234");
+    assert.equal(canonicalBrowserRedirect(legacyHost, branded, "/home"), "https://play.forkit.seanzmc.com/home");
+
+    for (const untouched of [
+      "/", "/api/health", "/api/sessions/lookup", "/ws",
+      "/.well-known/apple-app-site-association", "/.well-known/assetlinks.json",
+      "/assets/images/icon.svg", "/_expo/static/js/web/entry.js", "/manifest", "/preview", "/privacy",
+    ]) {
+      assert.equal(canonicalBrowserRedirect(legacyHost, branded, untouched), null, untouched);
+    }
+
+    // Never redirect staging, local dev, already-branded requests, or pre-cutover production.
+    assert.equal(canonicalBrowserRedirect("play.forkit.seanzmc.com", branded, "/join"), null);
+    assert.equal(canonicalBrowserRedirect("forkit-server-staging.up.railway.app", branded, "/join"), null);
+    assert.equal(canonicalBrowserRedirect("localhost:5000", branded, "/join"), null);
+    assert.equal(
+      canonicalBrowserRedirect(legacyHost, { origin: "https://" + legacyHost, host: legacyHost }, "/join"),
+      null
+    );
+  });
+
+  it("serves per-host AASA components without breaking builds before 1.0.9", () => {
+    const legacyOrigin = { origin: "https://" + DEFAULT_PRODUCTION_HOST, host: DEFAULT_PRODUCTION_HOST };
+    const playOrigin = { origin: "https://" + PRODUCTION_BROWSER_HOST, host: PRODUCTION_BROWSER_HOST };
+    const stagingOrigin = { origin: "https://" + STAGING_HOST, host: STAGING_HOST };
+    const onlyLegacy = [{ "/": "/join/*" }];
+    const withBareJoin = [{ "/": "/join" }, { "/": "/join/*" }];
+
+    // Legacy production Railway host stays strictly on /join/* before and after cutover.
+    assert.deepEqual(appleAppSiteAssociationComponents(legacyOrigin, DEFAULT_PRODUCTION_HOST), onlyLegacy);
+    assert.deepEqual(appleAppSiteAssociationComponents(playOrigin, DEFAULT_PRODUCTION_HOST), onlyLegacy);
+
+    // Branded production browser host claims bare /join (plus /join/*) for 1.0.9+.
+    assert.deepEqual(appleAppSiteAssociationComponents(legacyOrigin, PRODUCTION_BROWSER_HOST), withBareJoin);
+    assert.deepEqual(appleAppSiteAssociationComponents(playOrigin, PRODUCTION_BROWSER_HOST), withBareJoin);
+    assert.deepEqual(appleAppSiteAssociationComponents(playOrigin, `${PRODUCTION_BROWSER_HOST}:443`), withBareJoin);
+
+    // Staging serves /join + /join/* based on its own configured PUBLIC_BASE_URL.
+    assert.deepEqual(appleAppSiteAssociationComponents(stagingOrigin), withBareJoin);
+    assert.deepEqual(appleAppSiteAssociationComponents(stagingOrigin, STAGING_HOST), withBareJoin);
+
+    // Missing or untrusted request hosts fail closed to /join/*.
+    assert.deepEqual(appleAppSiteAssociationComponents(playOrigin), onlyLegacy);
+    assert.deepEqual(appleAppSiteAssociationComponents(playOrigin, "evil.example"), onlyLegacy);
+    assert.deepEqual(appleAppSiteAssociationComponents(legacyOrigin, "localhost:5000"), onlyLegacy);
   });
 });
 

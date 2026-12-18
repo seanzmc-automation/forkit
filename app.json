@@ -19,7 +19,8 @@
         "ITSAppUsesNonExemptEncryption": false
       },
       "associatedDomains": [
-        "applinks:forkit-server-production.up.railway.app"
+        "applinks:forkit-server-production.up.railway.app",
+        "applinks:play.forkit.seanzmc.com"
       ],
       "privacyManifests": {
         "NSPrivacyTracking": false,
@@ -95,6 +96,21 @@
               "scheme": "https",
               "host": "forkit-server-production.up.railway.app",
               "pathPrefix": "/join/"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        },
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "play.forkit.seanzmc.com",
+              "path": "/join"
             }
           ],
           "category": [

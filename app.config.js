@@ -49,23 +49,42 @@ module.exports = ({ config }) => {
     associatedDomains.push(`applinks:${STAGING_HOST}`);
   }
 
+  const isLegacyInviteData = (d) => d?.scheme === "https" && d?.pathPrefix === "/join/";
+  const isFragmentInviteData = (d) => d?.scheme === "https" && d?.path === "/join";
   const isInviteLinkFilter = (filter) =>
     filter?.autoVerify &&
     Array.isArray(filter.data) &&
-    filter.data.some((d) => d?.scheme === "https" && d?.pathPrefix === "/join/");
+    filter.data.some((d) => isLegacyInviteData(d) || isFragmentInviteData(d));
   const intentFilters = (config.android?.intentFilters ?? []).filter(
     (filter) =>
       !isInviteLinkFilter(filter) ||
       filter.data.every((d) => d?.scheme !== "https" || d?.host === STAGING_HOST)
   );
-  const hasStagingFilter = intentFilters.some(
-    (filter) => isInviteLinkFilter(filter) && filter.data.some((d) => d?.host === STAGING_HOST)
+  const hasStagingPrefixFilter = intentFilters.some(
+    (filter) =>
+      filter?.autoVerify &&
+      Array.isArray(filter.data) &&
+      filter.data.some((d) => isLegacyInviteData(d) && d?.host === STAGING_HOST)
   );
-  if (!hasStagingFilter) {
+  if (!hasStagingPrefixFilter) {
     intentFilters.push({
       action: "VIEW",
       autoVerify: true,
       data: [{ scheme: "https", host: STAGING_HOST, pathPrefix: "/join/" }],
+      category: ["BROWSABLE", "DEFAULT"],
+    });
+  }
+  const hasStagingFragmentFilter = intentFilters.some(
+    (filter) =>
+      filter?.autoVerify &&
+      Array.isArray(filter.data) &&
+      filter.data.some((d) => isFragmentInviteData(d) && d?.host === STAGING_HOST)
+  );
+  if (!hasStagingFragmentFilter) {
+    intentFilters.push({
+      action: "VIEW",
+      autoVerify: true,
+      data: [{ scheme: "https", host: STAGING_HOST, path: "/join" }],
       category: ["BROWSABLE", "DEFAULT"],
     });
   }

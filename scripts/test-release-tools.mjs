@@ -427,22 +427,31 @@ describe("staging backend and preview config isolation", () => {
 
       process.env.EAS_BUILD_PROFILE = "preview";
       const previewResolved = resolveConfig({ config: appJson.expo });
-      // Preview claims staging invite links only, never production ones: it
-      // joins rooms on staging, so a production room code would not be found.
+      // Preview claims staging invite links only, never either production host:
+      // it joins rooms on staging, so a production room code would not be found.
       assert.deepEqual(previewResolved.ios?.associatedDomains, [
         "applinks:forkit-server-staging.up.railway.app",
       ]);
-      const inviteHosts = (previewResolved.android?.intentFilters || [])
-        .filter((filter) => filter?.autoVerify && Array.isArray(filter.data))
-        .flatMap((filter) =>
-          filter.data
-            .filter((d) => d?.scheme === "https" && d?.pathPrefix === "/join/")
-            .map((d) => d.host)
-        );
-      assert.deepEqual(inviteHosts, ["forkit-server-staging.up.railway.app"]);
+      const collectInviteFilters = (filters) =>
+        (filters || [])
+          .filter((filter) => filter?.autoVerify && Array.isArray(filter.data))
+          .flatMap((filter) =>
+            filter.data
+              .filter((d) => d?.scheme === "https" && (d?.pathPrefix === "/join/" || d?.path === "/join"))
+              .map((d) => ({ host: d.host, pathPrefix: d.pathPrefix, path: d.path }))
+          );
+      assert.deepEqual(collectInviteFilters(previewResolved.android?.intentFilters), [
+        { host: "forkit-server-staging.up.railway.app", pathPrefix: "/join/", path: undefined },
+        { host: "forkit-server-staging.up.railway.app", pathPrefix: undefined, path: "/join" },
+      ]);
+      assert.deepEqual(collectInviteFilters(appJson.expo.android?.intentFilters), [
+        { host: "forkit-server-production.up.railway.app", pathPrefix: "/join/", path: undefined },
+        { host: "play.forkit.seanzmc.com", pathPrefix: undefined, path: "/join" },
+      ]);
       // Base config is not mutated.
       assert.deepEqual(appJson.expo.ios.associatedDomains, [
         "applinks:forkit-server-production.up.railway.app",
+        "applinks:play.forkit.seanzmc.com",
       ]);
     } finally {
       if (previousProfile === undefined) delete process.env.EAS_BUILD_PROFILE;

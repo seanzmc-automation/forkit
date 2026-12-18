@@ -12,6 +12,7 @@ export type DeckState = {
   history: ReviewedSwipe[];
   dishIndex: number;
   code?: string;
+  inviteOrigin?: string;
   shared: boolean;
   shortlist?: boolean;
   plannedCount?: number;
@@ -54,7 +55,7 @@ export type SwipeRoomAction =
   | { type: "undo" }
   | { type: "switch_deck"; deck: DeckState }
   | { type: "plan_group"; count: number | null }
-  | { type: "share_room"; room?: { code: string; dishes: Dish[]; session: SessionState } }
+  | { type: "share_room"; room?: { code: string; dishes: Dish[]; session: SessionState; inviteOrigin?: string } }
   | { type: "mark_shared" }
   | { type: "set_dish_index"; dishIndex: number }
   | { type: "set_loading_round"; loading: boolean }
@@ -189,6 +190,7 @@ function reduceWsMessage(
       ...previous,
       mode: session.mode,
       ...(session.shortlist ? { shortlist: true } : {}),
+      ...(msg.type === "joined" && msg.inviteOrigin ? { inviteOrigin: msg.inviteOrigin } : {}),
       session,
       history,
       round,
@@ -382,6 +384,7 @@ export function reduceSwipeRoom(
         ? {
             ...state.deck,
             code: action.room.code,
+            ...(action.room.inviteOrigin ? { inviteOrigin: action.room.inviteOrigin } : {}),
             plannedCount: undefined,
             // A reshuffled local shortlist may be several rounds ahead of the new room.
             round: action.room.session.round ?? 1,

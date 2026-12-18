@@ -158,8 +158,14 @@ jobs:
             if (!c.extra?.eas?.projectId) errs.push("extra.eas.projectId missing");
             if (c.runtimeVersion?.policy !== "fingerprint") errs.push("runtimeVersion.policy must be fingerprint (OTA updates must only reach compatible binaries)");
             if (c.updates?.url !== `https://u.expo.dev/${c.extra?.eas?.projectId}`) errs.push("updates.url must be https://u.expo.dev/<projectId>");
-            const joinFilter = (c.android?.intentFilters || []).find(f => f.autoVerify && (f.data || []).some(d => d.scheme === "https" && d.pathPrefix === "/join/"));
-            if (!joinFilter) errs.push("android.intentFilters must include an autoVerify https /join/ filter");
+            const associatedDomains = c.ios?.associatedDomains || [];
+            if (!associatedDomains.includes("applinks:forkit-server-production.up.railway.app") || !associatedDomains.includes("applinks:play.forkit.seanzmc.com")) {
+              errs.push("ios.associatedDomains must include both Railway production and play.forkit.seanzmc.com");
+            }
+            const legacyFilter = (c.android?.intentFilters || []).find(f => f.autoVerify && (f.data || []).some(d => d.scheme === "https" && d.host === "forkit-server-production.up.railway.app" && d.pathPrefix === "/join/"));
+            if (!legacyFilter) errs.push("android.intentFilters must include an autoVerify https legacy Railway /join/ filter");
+            const playFilter = (c.android?.intentFilters || []).find(f => f.autoVerify && (f.data || []).some(d => d.scheme === "https" && d.host === "play.forkit.seanzmc.com" && d.path === "/join"));
+            if (!playFilter) errs.push("android.intentFilters must include an autoVerify https play.forkit.seanzmc.com /join filter");
             const loc = (c.plugins || []).find(p => Array.isArray(p) && p[0] === "expo-location");
             if (!loc?.[1]?.locationWhenInUsePermission) errs.push("expo-location usage description missing");
             if (errs.length) { console.error(errs.join("\n")); process.exit(1); }

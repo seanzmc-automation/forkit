@@ -179,11 +179,20 @@ export async function checkRoomRelease({ url, main, git, request = fetch }) {
     if (!response.ok) throw new Error("HTTP " + response.status);
     return response;
   };
+  let browserOrigin = new URL(url).origin;
   let sha;
   try {
     const health = await (await read("/api/health")).json();
     if (health.status !== "ok") problems.push("unhealthy");
     if (health.recipeModeration !== true) problems.push("recipe moderation unavailable");
+    if (typeof health.origin === "string") {
+      try {
+        const parsed = new URL(health.origin);
+        if ((parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.origin === health.origin) {
+          browserOrigin = parsed.origin;
+        }
+      } catch {}
+    }
     if (!isValidCommitSha(health.commit)) throw new Error("missing commit");
     sha = health.commit;
     git(["merge-base", "--is-ancestor", sha, main]);
@@ -197,15 +206,26 @@ export async function checkRoomRelease({ url, main, git, request = fetch }) {
   } catch {
     problems.push("could not verify health and deployed revision against main");
   }
+  const readBrowser = async (route, method = "GET") => {
+    const response = await request(new URL(route, browserOrigin), { method, signal, redirect: "error" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return response;
+  };
   try {
-    const invite = await (await read("/join")).text();
+    if (browserOrigin !== new URL(url).origin) {
+      const redirectRes = await request(new URL("/join", url), { method: "GET", signal, redirect: "manual" });
+      if (redirectRes.status !== 302 || redirectRes.headers.get("location") !== `${browserOrigin}/join`) {
+        problems.push("canonical browser redirect unavailable");
+      }
+    }
+    const invite = await (await readBrowser("/join")).text();
     if (!invite.includes('id="browser"') || !invite.includes('href="/swipe"')) problems.push("browser invite unavailable");
-    const page = await (await read("/swipe")).text();
+    const page = await (await readBrowser("/swipe")).text();
     const scripts = [...page.matchAll(/<script\b[^>]*\bsrc="(\/_expo\/static\/js\/web\/[\w.-]+\.js)"/g)];
     if (!scripts.length || !scripts.some(([, src]) => src.includes("/entry-")))
       throw new Error("missing web entry");
     for (const [, src] of scripts) {
-      const asset = await read(src, "HEAD");
+      const asset = await readBrowser(src, "HEAD");
       if (!asset.headers.get("content-type")?.includes("javascript"))
         throw new Error("expected JavaScript");
     }

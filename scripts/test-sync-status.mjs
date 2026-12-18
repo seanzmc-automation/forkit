@@ -415,4 +415,45 @@ describe("room release check", () => {
     assert.match(result.detail, /entry or scripts/);
     assert.equal((await check({ ref: "missing" })).ok, false);
   });
+
+  it("checks branded browser origin and canonical redirect when health.origin differs from API host", async () => {
+    const seen = [];
+    const result = await checkRoomRelease({
+      main,
+      url,
+      git: () => "",
+      request: async (target, { method, redirect }) => {
+        seen.push([target.origin, method, target.pathname, redirect]);
+        if (target.origin === "https://rooms.example" && target.pathname === "/api/health") {
+          return Response.json({
+            status: "ok",
+            commit: main,
+            origin: "https://play.example",
+            recipeModeration: true,
+          });
+        }
+        if (target.origin === "https://rooms.example" && target.pathname === "/join") {
+          return new Response(null, { status: 302, headers: { location: "https://play.example/join" } });
+        }
+        if (target.origin === "https://play.example" && target.pathname === "/join") {
+          return new Response('<a id="browser" href="/swipe">');
+        }
+        if (target.origin === "https://play.example" && target.pathname === "/swipe") {
+          return new Response('<script src="/_expo/static/js/web/entry-test.js" defer></script>');
+        }
+        if (target.origin === "https://play.example" && target.pathname === "/_expo/static/js/web/entry-test.js") {
+          return new Response(null, { headers: { "Content-Type": "text/javascript" } });
+        }
+        throw new Error("Unexpected request: " + target.href);
+      },
+    });
+    assert.equal(result.ok, true);
+    assert.deepEqual(seen, [
+      ["https://rooms.example", "GET", "/api/health", "error"],
+      ["https://rooms.example", "GET", "/join", "manual"],
+      ["https://play.example", "GET", "/join", "error"],
+      ["https://play.example", "GET", "/swipe", "error"],
+      ["https://play.example", "HEAD", "/_expo/static/js/web/entry-test.js", "error"],
+    ]);
+  });
 });

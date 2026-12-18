@@ -4,6 +4,8 @@ import { getAppName, registerWebsite } from "../website/site";
 import { describeRequestError } from "./error-log";
 import { TRUST_PROXY_HOPS } from "./limits";
 import {
+  appleAppSiteAssociationComponents,
+  canonicalBrowserRedirect,
   escapeHtml,
   escapeJsString,
   isAllowedBrowserOrigin,
@@ -146,6 +148,17 @@ function configureExpoAndLanding(
     serveLandingPage({ res, landingPageTemplate, appName, publicOrigin });
   });
 
+  // Once PUBLIC_BASE_URL moves to the branded browser origin, redirect
+  // browser voting/invite hits on the legacy Railway host to that single
+  // origin so browser storage and author blocks never split across hosts.
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    const target = canonicalBrowserRedirect(req.header("host"), publicOrigin, req.url);
+    if (!target) return next();
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    return res.redirect(302, target);
+  });
+
   // Only offer browser participation with a complete, same-origin guest
   // export. The public website, native manifests and API keep their routes.
   const guestRoot = path.resolve(process.cwd(), "dist", "guest");
@@ -166,11 +179,11 @@ function configureExpoAndLanding(
     });
   }
 
-  // Legacy /join/CODE universal links continue to open the installed app directly.
-  // New /join#CODE invites land on this web page (with Swipe in browser and
-  // Open in ForkIt via forkit://join/CODE) so shipped builds that only parse
-  // path codes are not broken. Opening the web invitation only checks a public
-  // summary and never takes a seat.
+  // On 1.0.9+ builds, play.forkit.seanzmc.com/join#CODE (and staging /join#CODE
+  // on preview builds) open the app directly; builds before 1.0.9 land here for
+  // Swipe in browser or Open in ForkIt (forkit://join/CODE), and legacy /join/CODE
+  // links continue opening installed apps. Opening the web invitation only checks
+  // a public summary and never takes a seat.
   const joinTemplate = fs.readFileSync(path.resolve(process.cwd(), "server", "templates", "join.html"), "utf-8");
   app.get(["/join", "/join/:code"], (req, res) => {
     const hasPathCode = req.params.code !== undefined;
@@ -187,14 +200,17 @@ function configureExpoAndLanding(
     res.status(valid ? 200 : 400).type("html").send(html);
   });
 
-  // Team ID N526K73K96 + bundle ID: the app allowed to open /join links.
-  app.get("/.well-known/apple-app-site-association", (_req: Request, res: Response) => {
+  // Team ID N526K73K96 + bundle ID: serve /join + /join/* on play.forkit.seanzmc.com
+  // and staging (for 1.0.9+ / preview builds), while keeping legacy Railway
+  // production strictly on /join/* so installed builds before 1.0.9 are unaffected.
+  app.get("/.well-known/apple-app-site-association", (req: Request, res: Response) => {
+    res.set("Vary", "Host");
     res.json({
       applinks: {
         details: [
           {
             appIDs: ["N526K73K96.com.seandm.forkit"],
-            components: [{ "/": "/join/*" }],
+            components: appleAppSiteAssociationComponents(publicOrigin, req.header("host")),
           },
         ],
       },
@@ -298,7 +314,7 @@ function setupErrorHandler(app: express.Application) {
 
   configureExpoAndLanding(app, publicOrigin, resolveWebsiteOrigin(process.env));
 
-  const server = await registerRoutes(app, { allowedOrigins });
+  const server = await registerRoutes(app, { allowedOrigins, publicOrigin });
 
   setupErrorHandler(app);
 
