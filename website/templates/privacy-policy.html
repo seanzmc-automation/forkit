@@ -133,6 +133,18 @@
           recipe does not change a copy already shared with a group.
         </li>
         <li>
+          <strong>Recipe safety.</strong> The first time you share personal recipes,
+          ForkIt makes a random publishing ID in protected app storage or your
+          browser’s local storage. The server uses a hash of this ID to enforce
+          sharing restrictions across rooms. We filter shared text on our server.
+          Choosing <b>Report or block</b> and then <b>Send report</b> saves the
+          selected recipe, a reason, the time and the author’s hashed ID for private
+          review. Reports exclude your votes, your identity as the reporter and the room code.
+          Blocking alone leaves the vote and saves a block key on this device or
+          browser. When you join a room, ForkIt sends room-specific hashes of those
+          keys to hide votes from blocked authors. Clearing local storage clears the list.
+        </li>
+        <li>
           <strong>Your swipes.</strong> Which dishes you liked or passed on
           during a session, so the app can work out what the group agrees on.
           Cook In votes stay on your device until you invite someone.
@@ -158,7 +170,7 @@
       <p>
         Session data — assigned room aliases, swipes, notification tokens, the search
         location, group size, shared recipes and the generated dish list — is
-        held in the server's memory only, for the length of the session.
+        held in the server's memory for the length of the session. Reports are handled separately.
         Choosing Leave group removes you and your notification token from the
         room right away, so you will not receive a match notification if the
         rest of the group decides later. If your device is offline when you tap
@@ -174,11 +186,17 @@
         database or backup of completed sessions on the server.
       </p>
       <p>
+        Private reports are deleted when resolved or within 30 days. If an
+        author is suspended, we keep the hashed publishing ID and a ban number
+        until the restriction is lifted. <a href="#contact">Contact us</a> about
+        safety concerns or to appeal a restriction.
+      </p>
+      <p>
         To prevent abuse, our server counts how many rooms, restaurant searches,
-        and failed room lookups each IP address starts, and how many
+        recipe safety requests and failed room lookups each IP address starts, and how many
         connections it has open. It keeps the IP address in memory only for
         this: while you are connected, and for up to 11 minutes after your last
-        room, search, or failed lookup request. It is never written to a
+        room, search, safety or failed lookup request. It is never written to a
         database, to disk or to our application logs, and it is not used to
         locate or identify you.
       </p>
@@ -272,8 +290,9 @@
         permission can be declined or revoked at any time in your device
         settings; "cook in" mode works without it, and "dine out" falls
         back to a built-in list of sample restaurants. To remove the data stored on your
-        device, clear the app's storage or uninstall it. Because sessions are
-        never persisted, there is no stored history for us to delete on request.
+        device, clear the app's storage or uninstall it. On iOS, protected IDs
+        in the Keychain can survive a reinstall. We do not keep room histories.
+        Contact us below about reports or sharing restrictions.
       </p>
 
       <h2>Changes</h2>
@@ -284,7 +303,7 @@
 
       <h2 id="contact">Contact</h2>
       <p>
-        Questions about this policy:
+        For recipe safety, appeals and privacy questions, email
         <a href="mailto:CONTACT_EMAIL_PLACEHOLDER">CONTACT_EMAIL_PLACEHOLDER</a>
       </p>
 

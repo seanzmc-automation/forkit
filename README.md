@@ -2,7 +2,7 @@
 
 Swipe on dinner ideas alone or invite friends by link or six-character code. Cook In matches a recipe from the built-in deck or your chosen shortlist. Dine Out matches one restaurant location, even when people like different dishes. Both need at least two voters and a strict majority of the larger of the joined and planned group sizes.
 
-The Expo Router app runs on iOS, Android and web with an Express and WebSocket server. My Recipes saves choices on the device. A host can share selected personal recipes with a room after reviewing them.
+The Expo Router app runs on iOS, Android and web with an Express and WebSocket server. My Recipes saves choices on the device. A host can share selected personal recipes after accepting the sharing terms. This requires a [private moderation store](docs/recipe-moderation.md). To try it locally with fictional recipes, run `export RECIPE_MODERATION_DB="$(mktemp -d)/moderation.sqlite"` in the server terminal before starting the server.
 
 <a href="https://buymeacoffee.com/seanzmc"><img src=".github/buy-me-a-coffee.svg" alt="Buy me a coffee" height="48"></a>
 

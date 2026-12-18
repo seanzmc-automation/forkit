@@ -10,7 +10,7 @@ import { ingredientText, RECIPE_DETAILS } from "../lib/recipes";
 import { escapeHtml, type PublicOrigin } from "../server/origin";
 
 // Bump this when the privacy policy text changes.
-const PRIVACY_LAST_UPDATED = "17 December 2026";
+const PRIVACY_LAST_UPDATED = "18 December 2026";
 const PRIVACY_CONTACT_EMAIL =
   process.env.PRIVACY_CONTACT_EMAIL || "support.forkit@seanzmc.com";
 const APP_STORE_URL = process.env.APP_STORE_URL ||

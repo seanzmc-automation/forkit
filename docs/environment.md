@@ -20,6 +20,10 @@ Every variable the client, server and builds read. Rules every change must follo
 - `APP_STORE_URL`, `PLAY_STORE_URL` — website (`forkit-website`), optional; store links on the public home page. An unset Play URL shows the Android tester signup form. Set the Play URL when the public listing is live.
 - `ANDROID_CERT_SHA256` — server-side; Play app-signing key SHA-256 for `/.well-known/assetlinks.json` (Android App Links). Absent ⇒ 404.
 
+## Personal recipe moderation
+
+Set `RECIPE_MODERATION_DB` to the absolute path of a private SQLite file outside the app. Railway requires a mounted volume per service. Unset pauses sharing of personal recipes only. See [setup and review](recipe-moderation.md). For local testing, use a private temporary directory and an isolated server.
+
 ## Staging Railway service (`forkit-server-staging`)
 
 `forkit-server-staging` (`https://forkit-server-staging.up.railway.app`, `replicas: 1`) isolates `preview` builds from production rooms and quota. [app.config.js](../app.config.js) gives `preview` builds staging invite links only (both legacy `/join/` and fragment `/join` for iOS associated domain and Android App Links), never production ones (including `play.forkit.seanzmc.com`), so a production invite never opens a preview build that would look the room up on staging, and staging `/.well-known/apple-app-site-association` claims `/join` and `/join/*` for `preview` fragment testing. Set these variables in Railway on `forkit-server-staging`:

@@ -49,6 +49,8 @@ export interface Session {
   hostId: string;
   expectedCount?: number;
   shortlist?: boolean;
+  // Internal only. Stays with the original publisher when host duties move.
+  recipeAuthor?: string;
   members: Map<string, SessionMember>;
   dishes: Dish[];
   status: "lobby" | "swiping" | "matched";

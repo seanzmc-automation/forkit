@@ -1,4 +1,5 @@
 import { cardKey, groupCards } from "../shared/voting";
+import { BLOCKED_RECIPE_MESSAGE } from "../shared/recipe-safety";
 import type { DineSettings } from "./dine-out";
 import type { Dish, SessionMode } from "./food-data";
 import type { OwnVotes, ReviewedSwipe, SwipeVote } from "./swipe-review";
@@ -267,12 +268,12 @@ function reduceWsMessage(
   }
 
   if (msg.type === "error") {
-    if (msg.message === "Session not found" && previous.dishes.some(dish => dish.notes)) {
+    if ((msg.message === "Session not found" || msg.message === BLOCKED_RECIPE_MESSAGE) && previous.dishes.some(dish => dish.notes)) {
       // Do not turn a guest's temporary room copy into their own shareable deck.
       return {
         state: {
           ...createSwipeRoomState({ ...previous, history: [], dishes: [], session: undefined, dishIndex: 0 }),
-          lost: true, notice: "This room has ended. The shared recipes have been cleared.",
+          lost: true, notice: msg.message === BLOCKED_RECIPE_MESSAGE ? msg.message : "This room has ended. The shared recipes have been cleared.",
         },
         changed: true,
         effects: { clearSharePending: true, clearOutgoing: true },

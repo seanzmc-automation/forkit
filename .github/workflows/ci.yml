@@ -62,6 +62,7 @@ jobs:
       - name: Smoke test server
         env:
           PORT: 5055
+          RECIPE_MODERATION_DB: ${{ runner.temp }}/forkit-moderation.sqlite
         run: |
           npm run server:prod &
           SERVER_PID=$!

@@ -34,13 +34,17 @@ import { SuggestedDishLabel } from "@/components/SuggestedDishLabel";
 import { GroundedSource } from "@/components/GroundedSource";
 import { MatchActions } from "@/components/MatchActions";
 import { RecipeDetails } from "@/components/RecipeDetails";
+import { RecipeSafety } from "@/components/RecipeSafety";
+import { clearRoomIdentity } from "@/lib/member-id";
+import { queuePendingLeave } from "@/lib/pending-leaves";
+import { forgetSwipes } from "@/lib/swipe-review";
 import { recipeFor } from "@/lib/recipes";
 import { SampleRoomNotice } from "@/components/SampleRoomNotice";
 import { SwipeReview } from "@/components/SwipeReview";
 import { ConfettiCannons } from "@/components/ConfettiCannons";
 import { useReviewPrompt } from "@/lib/store-review";
 import { getApiUrl } from "@/lib/query-client";
-import { setTabRoomCode } from "@/lib/tab-storage";
+import { forgetTabRoom, setTabRoomCode } from "@/lib/tab-storage";
 import { normalizeRoomCode } from "@/shared/room-code";
 
 const MEAL_DECIDED: Record<Meal, string> = {
@@ -78,6 +82,11 @@ function RoomResult({ paramCode }: { paramCode?: string }) {
 
 function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
   const { code, meal, sample, dish: initialDish, swipes = [] } = result ?? {};
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   useReviewPrompt(code);
   const insets = useSafeAreaInsets();
   const { width, height } = useSafeAreaFrame();
@@ -294,6 +303,16 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
             )}
           </Animated.View>
         )}
+
+        {code && dish && <RecipeSafety code={code} dishes={[dish, ...swipes.map(s => s.dish)]}
+          onBlock={identity => {
+            void queuePendingLeave({ code, ...identity });
+            if (!mounted.current) return;
+            clearRoomIdentity(code);
+            forgetTabRoom(code);
+            forgetSwipes(code);
+            router.dismissTo("/");
+          }} />}
 
         {swipes.length > 0 && (
           <Animated.View entering={FadeInDown.delay(550)}>

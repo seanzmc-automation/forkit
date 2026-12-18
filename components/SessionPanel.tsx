@@ -51,6 +51,7 @@ export function SessionPanel({
 }) {
   const tablet = useTabletLayout();
   const [confirm, setConfirm] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [joining, setJoining] = useState(false);
   const [code, setCode] = useState("");
   const [draft, setDraft] = useState<number | null>();
@@ -67,9 +68,17 @@ export function SessionPanel({
     <Text style={s.label}>Share these personal recipes?</Text>
     {personalNames.map((name, index) => <Text key={index} style={s.secondary}>• {name}</Text>)}
     <Text style={s.secondary}>Anyone with the code can join the vote and see the names, servings, ingredients and steps. ForkIt keeps a copy until the room expires. Edits on your device won’t change it.</Text>
-    <Text style={s.secondary}>Only share recipes you can share. Leave out private details.</Text>
-    <SheetButton label="Share recipes and invite" primary disabled={busy} onPress={() => onInvite(true)} />
-    <SheetButton label="Keep private" disabled={busy} onPress={() => setConfirm(false)} />
+    <Text style={s.secondary}>Share only recipes you have permission to share. No abuse, threats, explicit content, spam or private details. ForkIt filters shared text and uses a random ID for this installation. Reports can include the recipe for up to 30 days.</Text>
+    <Pressable accessibilityRole="link" style={styles.link} onPress={() => void Linking.openURL(new URL("/terms#recipes", getApiUrl()).href)}>
+      <Text style={s.link}>Read the recipe sharing terms</Text>
+    </Pressable>
+    <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agreed }} onPress={() => setAgreed(!agreed)}
+      disabled={busy} style={styles.stepper}>
+      <Ionicons name={agreed ? "checkbox" : "square-outline"} size={23} color={Colors.accent} />
+      <Text style={[s.secondary, { flex: 1 }]}>I agree to the recipe sharing terms</Text>
+    </Pressable>
+    <SheetButton label="Share recipes and invite" primary disabled={busy || !agreed} onPress={() => onInvite(true)} />
+    <SheetButton label="Keep private" disabled={busy} onPress={() => { setConfirm(false); setAgreed(false); }} />
   </>;
   return (
     <>

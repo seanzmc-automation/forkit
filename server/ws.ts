@@ -2,6 +2,8 @@ import type { Server } from "node:http";
 import { validGroupSize } from "../shared/voting";
 import { encodeDeck } from "../shared/menu-deck";
 import { WebSocketServer } from "ws";
+import { blocksPublisher, type RecipeModeration } from "./recipe-moderation";
+import { BLOCKED_RECIPE_MESSAGE } from "../shared/recipe-safety";
 import {
   clientIpFromIncoming,
   failedLookupLimiter,
@@ -38,7 +40,12 @@ import {
 
 export function attachWebSocket(
   httpServer: Server,
-  options?: { allowedOrigins?: ReadonlySet<string>; env?: Record<string, string | undefined>; publicOrigin?: PublicOrigin }
+  options?: {
+    allowedOrigins?: ReadonlySet<string>;
+    env?: Record<string, string | undefined>;
+    publicOrigin?: PublicOrigin;
+    moderation?: RecipeModeration;
+  }
 ): WebSocketServer {
   const env = options?.env ?? process.env;
   const publicOrigin = options?.publicOrigin ?? resolvePublicOrigin(env);
@@ -143,8 +150,16 @@ export function attachWebSocket(
           }
 
           if (session.shortlist && session.dishes.some(dish => dish.notes)) {
-            if (msg.supportsPersonalRecipes !== true || !isValidReconnectToken(msg.reconnectToken)) {
+            if (msg.supportsRecipeSafety !== true || !isValidReconnectToken(msg.reconnectToken)) {
               ws.send(JSON.stringify({ type: "error", message: "Update ForkIt or use the browser invite for personal recipes." }));
+              return;
+            }
+            if (!session.recipeAuthor || !options?.moderation || options.moderation.banned(session.recipeAuthor)) {
+              ws.send(JSON.stringify({ type: "error", message: "Session not found" }));
+              return;
+            }
+            if (blocksPublisher(msg.recipeBlocks, session.code, session.recipeAuthor)) {
+              ws.send(JSON.stringify({ type: "error", message: BLOCKED_RECIPE_MESSAGE }));
               return;
             }
             // A link can join an open vote. After a personal match, only the

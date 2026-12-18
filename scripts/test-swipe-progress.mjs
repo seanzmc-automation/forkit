@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomInt, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { on, once } from "node:events";
 import WebSocket from "ws";
 
@@ -163,7 +163,26 @@ async function checkRecipeSelection() {
     body: JSON.stringify({ ...body, swipeFirst: true }), signal,
   });
   assert.equal(invalid.status, 400);
-  const { code, dishes, session } = await instantRoom({ ...body, sharePersonalRecipes: true });
+  const share = { ...body, sharePersonalRecipes: true, recipeTerms: "1", recipePublisher: randomBytes(32).toString("hex") };
+  function publish(changes) {
+    return fetch(origin + "/api/sessions", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...share, swipeFirst: true, ...changes }), signal,
+    });
+  }
+  assert.equal((await publish({ recipeTerms: null })).status, 400);
+  assert.equal((await publish({ recipePublisher: null })).status, 400);
+  const health = await (await fetch(origin + "/api/health")).json();
+  if (!health.recipeModeration) {
+    assert.equal((await publish({})).status, 503);
+    assert.ok(!process.env.RECIPE_MODERATION_DB, "Configured moderation store failed to start");
+    console.log("No private store configured. Checked that personal sharing is disabled.");
+    return;
+  }
+  const flagged = await publish({ recipeSelection: [{ ...mine, name: "Send nudes" }] });
+  assert.equal(flagged.status, 422);
+  assert.match((await flagged.json()).error, /Check the name of “Send nudes”/);
+  const { code, dishes, session } = await instantRoom(share);
   assert.equal(session.shortlist, true);
   assert.deepEqual(dishes.map(d => d.id), [mine.id, "r2", "r3"]);
   const outsider = new WebSocket(origin.replace("http:", "ws:") + "/ws");
@@ -179,10 +198,32 @@ async function checkRecipeSelection() {
     return reply.message;
   }
   assert.match(await rejected({}), /Update ForkIt/);
-  const credentials = { supportsPersonalRecipes: true, reconnectToken: randomUUID() };
+  assert.match(await rejected({ supportsPersonalRecipes: true, reconnectToken: randomUUID() }), /Update ForkIt/);
+  assert.match(await rejected({ supportsRecipeSafety: true }), /Update ForkIt/);
+  const credentials = { supportsRecipeSafety: true, recipeBlocks: [], reconnectToken: randomUUID() };
+  assert.match(await rejected({ ...credentials, supportsRecipeSafety: false }), /Update ForkIt/);
   const host = await join(code, "Host", credentials);
-  const friend = await join(code, "Guest", { ...credentials, reconnectToken: randomUUID() });
+  const token = randomUUID();
+  const friend = await join(code, "Guest", { ...credentials, reconnectToken: token });
+  assert.ok(!JSON.stringify(friend.joined).includes(share.recipePublisher));
+  assert.ok(!("recipeAuthor" in friend.joined.session));
   assert.deepEqual(friend.joined.dishes, dishes);
+  function safety(changes) {
+    return fetch(origin + "/api/sessions/recipe-safety", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, userId: friend.id, reconnectToken: token, dishId: mine.id,
+        action: "report", reason: "Spam or other misuse", ...changes }), signal,
+    });
+  }
+  assert.equal((await safety({ reconnectToken: randomUUID() })).status, 403);
+  assert.equal((await safety({ code: "not a code" })).status, 400);
+  assert.equal((await safety({ code: undefined })).status, 400);
+  assert.equal((await safety({ dishId: "r2" })).status, 400);
+  assert.equal((await safety({ reason: "untrusted text" })).status, 400);
+  assert.equal((await safety({})).status, 200);
+  const { blockKey } = await (await safety({ action: "block" })).json();
+  const recipeBlocks = [createHash("sha256").update(code + ":" + blockKey).digest("hex")];
+  assert.match(await rejected({ ...credentials, recipeBlocks }), /blocked/);
   const like = { type: "swipe", dishId: mine.id, vote: "like" };
   host.send(like);
   await expectCount(friend, host.id, 1);
@@ -204,6 +245,13 @@ async function checkRecipeSelection() {
   assert.match(await rejected(credentials), /ended/);
   host.send({ type: "join", code, userId: host.id, ...credentials });
   assert.deepEqual((await host.next("match")).dish.notes, mine.notes);
+  assert.match(await rejected({ ...credentials, userId: host.id, recipeBlocks }), /blocked/);
+  assert.equal((await safety({})).status, 200);
+  await fetch(origin + "/api/sessions/" + code + "/leave", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId: friend.id, reconnectToken: token }), signal,
+  });
+  assert.equal((await safety({})).status, 403);
   for (const ws of [outsider, host.ws, friend.ws]) ws.close();
 }
 
