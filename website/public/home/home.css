@@ -44,8 +44,11 @@ button:disabled { opacity: .4; cursor: default }
 nav { display: flex; gap: 1.9rem }
 nav a { font-size: .9rem; font-weight: 600; color: var(--soft); text-decoration: none }
 nav a:hover { color: var(--text) }
-.nav-cta { font-size: .88rem; font-weight: 600; text-decoration: none; background: var(--orange); color: var(--on-orange); border-radius: 2rem; padding: .55rem 1.15rem; transition: transform .2s var(--ease-out) }
+.nav-actions { display: flex; gap: .75rem }
+.nav-cta { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; font-size: .88rem; font-weight: 600; text-decoration: none; background: var(--orange); color: var(--on-orange); border: 0; border-radius: 2rem; padding: .55rem 1.15rem; transition: transform .2s var(--ease-out) }
 .nav-cta:hover { transform: translateY(-1px) }
+.nav-join { color: var(--text); background: transparent; box-shadow: inset 0 0 0 1px #ffffff50 }
+.nav-join:hover { box-shadow: inset 0 0 0 1px var(--orange) }
 
 /* Hero: it stays put for a short scroll while the conversation gets crossed out
    and the headline takes over. home.js sets --scroll from 0 to 1. */
@@ -221,6 +224,17 @@ dialog::backdrop { background: #000000e0 }
 .modal-bar { display: flex; justify-content: space-between; align-items: center; padding: 0 .15rem .5rem }
 dialog video { display: block; margin: auto; max-height: 68dvh; max-width: 100%; border-radius: .6rem; width: auto; height: auto; aspect-ratio: 720 / 1566; background: var(--ink) }
 dialog p { font-size: .82rem; color: var(--soft); padding: .65rem .3rem .1rem }
+#join-dialog { width: min(92vw, 25rem); padding: 1.5rem }
+#join-dialog .modal-bar { padding: 0 0 .5rem }
+#join-title { font-size: 1.8rem }
+#join-dialog label { display: block; font-size: .95rem; color: var(--soft) }
+#room-code { display: block; width: 100%; margin-top: 1.25rem; padding: .75rem 0 .75rem .28em; background: var(--ink); color: var(--text); border: 1px solid #ffffff50; border-radius: .85rem; text-align: center; font: 700 1.65rem/1.4 var(--font); letter-spacing: .28em; text-transform: uppercase }
+#room-code::placeholder { color: #858585 }
+#room-code:focus { outline: 2px solid var(--orange); outline-offset: 2px }
+#room-code[aria-invalid] { outline-color: var(--pass) }
+#room-error { color: #ff968e }
+#room-error:empty { padding: 0 }
+#join-dialog .nav-cta { width: 100%; margin-top: 1.25rem; font-size: 1rem; min-height: 3rem }
 #recipe-dialog { width: min(94vw, 31rem); max-width: 31rem; max-height: 82dvh; padding: 0 }
 #recipe-dialog .modal-bar { padding: .65rem 1.1rem; position: sticky; top: 0; background: var(--plate); border-bottom: 1px solid #ffffff1f; z-index: 1 }
 .recipe-body { padding: 1.25rem }
@@ -262,7 +276,13 @@ dialog p { font-size: .82rem; color: var(--soft); padding: .65rem .3rem .1rem }
   .get .stores { justify-content: center }
   .foot-row { flex-direction: column; align-items: flex-start }
 }
+@media (max-width: 27rem) {
+  .nav, .nav-actions { gap: .5rem }
+  .brand { font-size: min(5.5vw, 1.45rem) }
+  .nav-cta { padding-inline: .65rem; font-size: clamp(.75rem, 3.4vw, .88rem) }
+}
 @media (max-width: 24rem) {
+  .nav { width: calc(100% - 1.5rem) }
   .demo-inner { width: 90% }
   .vote { padding-inline: 1rem }
 }

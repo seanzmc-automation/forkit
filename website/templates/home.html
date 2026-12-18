@@ -12,8 +12,8 @@
   <meta name="apple-itunes-app" content="app-id=6819387031">
   <link rel="icon" href="/assets/images/favicon.png">
   <link rel="preload" href="/home-media/poppins-extrabold.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="/home-media/home.css?v=10">
-  <script defer src="/home-media/home.js?v=7"></script>
+  <link rel="stylesheet" href="/home-media/home.css?v=11">
+  <script defer src="/home-media/home.js?v=8"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -37,7 +37,10 @@
     <div class="wrap nav">
       <a class="brand" aria-label="ForkIt home" href="/"><img src="/assets/images/icon.png" width="36" height="36" alt="">Fork<span>It</span></a>
       <nav aria-label="Main navigation"><a href="#how-it-works">How it works</a><a href="#modes">Cook or dine</a></nav>
-      <a class="nav-cta" href="#get-forkit">Get the app</a>
+      <div class="nav-actions">
+        <button class="nav-cta nav-join" type="button" aria-haspopup="dialog" aria-controls="join-dialog" hidden>Join a room</button>
+        <a class="nav-cta" href="#get-forkit">Get the app</a>
+      </div>
     </div>
   </header>
   <main id="main">
@@ -230,6 +233,19 @@
       </div>
     </div>
   </footer>
+  <dialog id="join-dialog" aria-labelledby="join-title">
+    <div class="modal-bar">
+      <h2 id="join-title">Join a room</h2>
+      <button type="button" class="icon-button" aria-label="Close room entry"><svg class="icon"><use href="#i-pass"/></svg></button>
+    </div>
+    <form action="ROOM_ORIGIN_PLACEHOLDER/join" autocomplete="off" novalidate>
+      <label for="room-code">Enter your 6-character room code.</label>
+      <input id="room-code" type="text" placeholder="ABC234" autocapitalize="characters" autocorrect="off"
+        spellcheck="false" enterkeyhint="go" aria-describedby="room-error" required autofocus>
+      <p id="room-error" role="alert"></p>
+      <button type="submit" class="nav-cta">Open invite</button>
+    </form>
+  </dialog>
   <dialog id="preview" aria-label="ForkIt app preview"><div class="modal-bar"><b>ForkIt in action</b><button type="button" class="icon-button" aria-label="Close preview"><svg class="icon"><use href="#i-pass"/></svg></button></div><video controls playsinline preload="none" poster="/home-media/app-preview-1.0.9.webp" width="720" height="1566" aria-label="26-second ForkIt demo from choosing a deck to matching on Chicken Parmesan"></video><p>Switch from Cook In to Dine Out and back. Invite a friend, pass on three dishes and like Chicken Parmesan together.</p></dialog>
   <dialog id="recipe-dialog" aria-labelledby="recipe-title"><div class="modal-bar"><b>Cook In recipe</b><button type="button" class="icon-button" aria-label="Close recipe"><svg class="icon"><use href="#i-pass"/></svg></button></div>
     <div class="recipe-body"><h2 id="recipe-title"></h2><p class="recipe-meta"></p><h3>Ingredients</h3><div class="ingredients"></div><h3>Method</h3><ol class="steps"></ol></div>
