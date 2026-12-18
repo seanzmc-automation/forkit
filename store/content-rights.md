@@ -19,7 +19,7 @@ The photographer requests **Sarah Stierch** with [CC BY 4.0](https://creativecom
 
 ## Unsplash photographs
 
-The 33 retained photographs and two replacements below each had an individual page offering the free Unsplash License. ForkIt displays the photographs as food illustrations. The two retired CDN images were removed because an original license page could not be verified. [Unsplash License](https://unsplash.com/license)
+The 32 retained photographs and two replacements below each had an individual page offering the free Unsplash License. ForkIt displays the photographs as food illustrations. The two retired CDN images were removed because an original license page could not be verified. [Unsplash License](https://unsplash.com/license)
 
 | ForkIt card | CDN asset | Original license record |
 | --- | --- | --- |
@@ -50,7 +50,6 @@ The 33 retained photographs and two replacements below each had an individual pa
 | Prawn Laksa | `photo-1617093727343-374698b1b08d` | [Original photo](https://unsplash.com/photos/pasta-dish-on-black-ceramic-plate-YpfRCe5lda0) |
 | Salmon Sashimi Platter | `photo-1580822184713-fc5400e7fe10` | [Original photo](https://unsplash.com/photos/sushi-on-black-ceramic-plate-FBgCgJhPO2I) |
 | Shakshuka | `photo-1590412200988-a436970781fa` | [Original photo](https://unsplash.com/photos/stainless-steel-fork-on-brown-ceramic-plate-422N7Nwq5XY) |
-| Shakshuka | `photo-1590947132387-155cc02f3212` | [Original photo](https://unsplash.com/photos/pizza-with-tomato-and-green-leaves-on-white-ceramic-plate-Oxb84ENcFfU) |
 | Shrimp Scampi Linguine | `photo-1563379926898-05f4575a45d8` | [Original photo](https://unsplash.com/photos/cooked-noodles-with-shrimps-r01ZopTiEV8) |
 | Spicy Pad Thai | `photo-1559314809-0d155014e29e` | [Original photo](https://unsplash.com/photos/cooked-shrimp-food-byTYXNHeVoU) |
 | Steak Frites | `photo-1544025162-d76694265947` | [Original photo](https://unsplash.com/photos/roasted-ribs-with-sliced-tomatoes-and-potatoes-UeYkqQh4PoI) |

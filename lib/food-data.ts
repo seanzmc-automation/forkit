@@ -548,7 +548,7 @@ export const RECIPES: Dish[] = [
     restaurant: "Home Kitchen",
     cuisine: "Mediterranean",
     description: "Poached eggs in spiced tomato sauce, feta, herbs, crusty sourdough bread",
-    image: "https://images.unsplash.com/photo-1590947132387-155cc02f3212?w=800&q=80",
+    image: "https://images.unsplash.com/photo-1590412200988-a436970781fa?w=800&q=80",
     price: "$6",
     cookTime: "25 min",
     servings: "3",
