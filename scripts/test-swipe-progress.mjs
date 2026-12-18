@@ -59,15 +59,26 @@ async function checkInviteAfterSwiping() {
   const { code, dishes } = await instantRoom({ mode: "cook-in", recipeOrder: ["r3", "r1", "r2"] });
   assert.deepEqual(dishes.slice(0, 3).map(dish => dish.id), ["r3", "r1", "r2"]);
   if (process.env.CHECK_BROWSER_GUEST) {
-    const invitation = await fetch(origin + "/join/" + code);
+    const fragmentInvite = await fetch(origin + "/join", { signal });
+    assert.equal(fragmentInvite.status, 200);
+    assert.equal(fragmentInvite.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(fragmentInvite.headers.get("cache-control"), "no-store");
+    const fragmentHtml = await fragmentInvite.text();
+    assert.ok(fragmentHtml.includes('id="browser"'));
+    assert.ok(fragmentHtml.includes('href="/swipe"'));
+    assert.ok(fragmentHtml.includes("/api/sessions/lookup"));
+    assert.ok(!fragmentHtml.includes(code));
+
+    const invitation = await fetch(origin + "/join/" + code, { signal });
     const html = await invitation.text();
     assert.ok(html.includes("forkit://join/" + code));
-    assert.ok(html.includes('href="/swipe/' + code + '"'));
-    const browser = await fetch(origin + "/swipe/" + code);
+    assert.ok(html.includes('href="/swipe"'));
+    const browser = await fetch(origin + "/swipe", { signal });
     assert.equal(browser.status, 200);
     assert.equal(browser.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(browser.headers.get("cache-control"), "no-store");
     const entry = await browser.text();
-    for (const route of ["/?room=" + code, "/session/" + code, "/match"]) {
+    for (const route of ["/?room=1", "/?room=" + code, "/swipe/" + code, "/session/" + code, "/match"]) {
       const reload = await fetch(origin + route, { signal, redirect: "error" });
       assert.equal(reload.status, 200);
       assert.equal(await reload.text(), entry);
@@ -76,8 +87,24 @@ async function checkInviteAfterSwiping() {
     const assets = [...entry.matchAll(/<script src="(\/_expo\/[^"]+)"/g)];
     assert.ok(assets.length);
     for (const [, asset] of assets) assert.equal((await fetch(origin + asset, { method: "HEAD" })).status, 200);
-    assert.equal((await fetch(origin + "/join/invalid-code")).status, 400);
+    assert.equal((await fetch(origin + "/join/invalid-code", { signal })).status, 400);
   }
+  const lookupRes = await fetch(origin + "/api/sessions/lookup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+    signal,
+  });
+  assert.equal(lookupRes.status, 200);
+  assert.equal(lookupRes.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await lookupRes.json(), { code, status: "swiping", mode: "cook-in" });
+  const badLookup = await fetch(origin + "/api/sessions/lookup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: "bad!" }),
+    signal,
+  });
+  assert.equal(badLookup.status, 400);
   const host = await join(code, "Host", { swipes: { r3: "pass", r1: "like" }, round: 1 });
   assert.equal(snapshotCount(host.joined, host.id), 2);
   host.send({ type: "swipe", dishId: "r2", vote: "like" });
@@ -162,8 +189,15 @@ async function checkRecipeSelection() {
   const result = await host.next("match");
   assert.deepEqual(result.dish.notes, mine.notes);
   assert.ok(!JSON.stringify(result.session).includes("Private"));
-  const summary = await (await fetch(origin + "/api/sessions/" + code, { signal })).json();
+  const summary = await (await fetch(origin + "/api/sessions/lookup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+    signal,
+  })).json();
   assert.deepEqual(summary, { code, status: "matched", mode: "cook-in" });
+  const legacySummary = await (await fetch(origin + "/api/sessions/" + code, { signal })).json();
+  assert.deepEqual(legacySummary, summary);
   assert.match(await rejected({ ...credentials, userId: host.id, reconnectToken: randomUUID() }), /ended/);
   assert.match(await rejected(credentials), /ended/);
   host.send({ type: "join", code, userId: host.id, ...credentials });
@@ -399,18 +433,57 @@ async function checkFailedLookupRateLimit() {
     "x-forwarded-for": `${syntheticClientIp}, 198.51.100.1`,
     "content-type": "application/json",
   };
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 7; i++) {
     const getRes = await fetch(origin + "/api/sessions/ZZZZZZ", { headers, signal });
     assert.equal(getRes.status, 404);
 
-    const leaveRes = await fetch(origin + "/api/sessions/ZZZZZZ/leave", {
+    const postLookupRes = await fetch(origin + "/api/sessions/lookup", {
       method: "POST",
       headers,
-      body: JSON.stringify({ userId: "u1", reconnectToken: "valid-token-1234567890" }),
+      body: JSON.stringify({ code: "ZZZZZZ" }),
       signal,
     });
-    assert.equal(leaveRes.status, 404);
+    assert.equal(postLookupRes.status, 404);
+
+    const postLeaveRes = await fetch(origin + "/api/sessions/leave", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ code: "ZZZZZZ", userId: "u1", reconnectToken: "valid-token-1234567890" }),
+      signal,
+    });
+    assert.equal(postLeaveRes.status, 404);
   }
+
+  // Test fixed-path POST /api/sessions/leave against a live session with a fresh IP (idempotent + auth check).
+  const { code: leaveCode } = await instantRoom({ mode: "cook-in" });
+  const leaveTok = "leave-body-token-1234567890";
+  await join(leaveCode, "Keeper");
+  const leaver = await join(leaveCode, "Leaver", { reconnectToken: leaveTok });
+  const freshHeaders = { "content-type": "application/json" };
+  assert.equal((await fetch(origin + "/api/sessions/leave", {
+    method: "POST",
+    headers: freshHeaders,
+    body: JSON.stringify({ code: "bad!", userId: leaver.id, reconnectToken: leaveTok }),
+    signal,
+  })).status, 400);
+  assert.equal((await fetch(origin + "/api/sessions/leave", {
+    method: "POST",
+    headers: freshHeaders,
+    body: JSON.stringify({ code: leaveCode, userId: leaver.id, reconnectToken: "wrong-token-1234567890" }),
+    signal,
+  })).status, 403);
+  assert.equal((await fetch(origin + "/api/sessions/leave", {
+    method: "POST",
+    headers: freshHeaders,
+    body: JSON.stringify({ code: leaveCode, userId: leaver.id, reconnectToken: leaveTok }),
+    signal,
+  })).status, 200);
+  assert.equal((await fetch(origin + "/api/sessions/leave", {
+    method: "POST",
+    headers: freshHeaders,
+    body: JSON.stringify({ code: leaveCode, userId: leaver.id, reconnectToken: leaveTok }),
+    signal,
+  })).status, 200);
 
   const ws = new WebSocket(origin.replace("http:", "ws:") + "/ws", {
     headers: { "x-forwarded-for": headers["x-forwarded-for"] },
@@ -418,7 +491,7 @@ async function checkFailedLookupRateLimit() {
   sockets.push(ws);
   await once(ws, "open", { signal });
   const messages = on(ws, "message", { signal });
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 9; i++) {
     ws.send(JSON.stringify({ type: "join", code: "ZZZZZZ", userId: "u1" }));
     const { value } = await messages.next();
     assert.deepEqual(JSON.parse(String(value[0])), {
@@ -427,9 +500,23 @@ async function checkFailedLookupRateLimit() {
     });
   }
 
-  // 31st failed lookup is blocked across both HTTP and WS for this forwarded IP.
+  // 31st failed lookup is blocked across both HTTP (legacy + fixed-path) and WS for this forwarded IP.
   const blockedGet = await fetch(origin + "/api/sessions/ZZZZZZ", { headers, signal });
   assert.equal(blockedGet.status, 429);
+  const blockedPost = await fetch(origin + "/api/sessions/lookup", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ code: "ZZZZZZ" }),
+    signal,
+  });
+  assert.equal(blockedPost.status, 429);
+  const blockedLeave = await fetch(origin + "/api/sessions/leave", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ code: "ZZZZZZ", userId: "u1", reconnectToken: "valid-token-1234567890" }),
+    signal,
+  });
+  assert.equal(blockedLeave.status, 429);
   ws.send(JSON.stringify({ type: "join", code: "ZZZZZZ", userId: "u1" }));
   const { value: wsBlocked } = await messages.next();
   assert.deepEqual(JSON.parse(String(wsBlocked[0])), {

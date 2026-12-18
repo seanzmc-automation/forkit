@@ -108,8 +108,8 @@
           and clearing any legacy plain-storage entry) so if you leave the app
           and come back you rejoin as the same person; it is never reused
           across rooms or saved on our server. When you play in a browser,
-          the room credential, round and your votes stay in temporary storage
-          for that tab so refreshing keeps your place. Leaving or learning a
+          the room code, credential, round and your votes stay in temporary storage
+          for that tab so refreshing keeps your place without putting the room code in the page address. Leaving or learning a
           room ended clears the record. An offline leave may wait in the tab
           for up to 65 minutes to retry. Closing the tab normally clears this
           storage.
@@ -164,7 +164,7 @@
         rest of the group decides later. If your device is offline when you tap
         Leave group, the app saves that leave request in protected device-only
         storage for up to 65 minutes and retries it automatically once you are
-        back online. Leaving or backgrounding the app
+        back online without placing the room code in the request URL. Leaving or backgrounding the app
         without choosing Leave group keeps you in the room as away for 15
         minutes and keeps your token for that session so you still hear about a
         match. The room itself is deleted when the last person is gone, when the

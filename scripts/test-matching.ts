@@ -44,8 +44,10 @@ describe("exact recipe selection", () => {
     assert.equal(deck[1].notes!.steps[0], "Simmer.");
     assert.equal(deck[1].image, "");
     const route = matchRoute({ code: "FORKIT", dish: deck[1] });
-    assert.deepEqual(route.params, { code: "FORKIT" });
+    assert.equal(route.pathname, "/match");
+    assert.equal("params" in route, false);
     assert.equal(resultFor("FORKIT")?.dish.name, mine.name);
+    assert.equal(resultFor()?.dish.name, mine.name);
     assert.equal(resultFor("SECOND"), undefined);
     assert.equal(matchRoute({ code: "FORKIT" }).pathname, "/swipe/[code]");
   });
@@ -53,7 +55,8 @@ describe("exact recipe selection", () => {
     const [personal, builtIn] = selectedRecipes([mine, "r2"], true)!;
     const swipes = [{ dish: personal, vote: "pass" as const }];
     const route = matchRoute({ code: "FIRST1", dish: builtIn, swipes });
-    assert.deepEqual(route.params, { code: "FIRST1" });
+    assert.equal(route.pathname, "/match");
+    assert.equal("params" in route, false);
     const first = resultFor("FIRST1");
     assert.equal(first?.swipes?.[0].dish.name, mine.name);
     releaseResult(first);

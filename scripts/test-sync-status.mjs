@@ -371,8 +371,8 @@ describe("room release check", () => {
         seen.push([target.origin, method, target.pathname, redirect]);
         switch (target.pathname) {
           case "/api/health": return Response.json({ status: "ok", commit: ref, recipeModeration: moderation });
-          case "/join/DEMO42": return new Response(invite ? '<a href="/swipe/DEMO42">' : "Get the app");
-          case "/swipe/DEMO42": return new Response('<script src="/_expo/static/js/web/entry-test.js" defer></script>');
+          case "/join": return new Response(invite ? '<a id="browser" href="/swipe">' : "Get the app");
+          case "/swipe": return new Response('<script src="/_expo/static/js/web/entry-test.js" defer></script>');
           case "/_expo/static/js/web/entry-test.js":
             return new Response(null, { headers: { "Content-Type": script ? "text/javascript" : "text/html" } });
           default: throw new Error("Unexpected request");
@@ -382,8 +382,8 @@ describe("room release check", () => {
     assert.deepEqual(seen.map(([origin, method, route, redirect]) =>
       [origin === "https://rooms.example", method, route, redirect]), [
       [true, "GET", "/api/health", "error"],
-      [true, "GET", "/join/DEMO42", "error"],
-      [true, "GET", "/swipe/DEMO42", "error"],
+      [true, "GET", "/join", "error"],
+      [true, "GET", "/swipe", "error"],
       [true, "HEAD", "/_expo/static/js/web/entry-test.js", "error"],
     ]);
     return result;

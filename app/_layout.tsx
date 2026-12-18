@@ -63,6 +63,7 @@ function RootLayoutNav() {
       <Stack.Screen name="session/[code]" />
       {/* Card swipes are horizontal pans; the stack's back gesture (full-screen
           on iOS 26+) would otherwise steal a right swipe and leave the game. */}
+      <Stack.Screen name="swipe/index" options={{ gestureEnabled: false }} />
       <Stack.Screen name="swipe/[code]" options={{ gestureEnabled: false }} />
       <Stack.Screen name="match" />
     </Stack>

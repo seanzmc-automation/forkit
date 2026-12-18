@@ -5,6 +5,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#0f0f0f" />
     <style>
       * { box-sizing: border-box; }
@@ -36,39 +37,110 @@
         <span class="code" id="code">CODE_PLACEHOLDER</span>
         <div>
           BROWSER_LINK_PLACEHOLDER
-          <a class="button" href="forkit://join/CODE_PLACEHOLDER">Open in APP_NAME_PLACEHOLDER</a>
+          <a class="button" id="app-link" href="APP_LINK_HREF_PLACEHOLDER">Open in APP_NAME_PLACEHOLDER</a>
         </div>
         <p class="hint">In the app, tap <b>Friends</b>, choose <b>Join with a code</b> and enter the code above.</p>
       </section>
+      <noscript><p class="hint">Enable JavaScript to open this invite link.</p></noscript>
       <nav><a href="/get">Get APP_NAME_PLACEHOLDER</a><a href="/iphone">iPhone guide</a><a href="/android">Android guide</a></nav>
     </main>
     <script>
-      const code = document.getElementById("code").textContent;
+      const INVITE_KEY = "forkit:invite";
+      const ACTIVE_ROOM_KEY = "forkit:active-room";
+      const codePattern = /^[A-Z0-9]{4,8}$/;
+      const codeEl = document.getElementById("code");
       const title = document.getElementById("title");
       const message = document.getElementById("message");
       const browser = document.getElementById("browser");
+      const appLink = document.getElementById("app-link");
+      function readTab(key) {
+        try { return window.sessionStorage.getItem(key); } catch { return null; }
+      }
+      function saveTab(key, value) {
+        try { window.sessionStorage.setItem(key, value); return true; } catch { return false; }
+      }
+      function removeTab(key) {
+        try { window.sessionStorage.removeItem(key); } catch {}
+      }
+      function scrubUrl() {
+        try {
+          if (window.location.pathname !== "/join" || window.location.search || window.location.hash) {
+            window.history.replaceState(null, "", "/join");
+          }
+        } catch {}
+      }
       function unavailable(heading) {
         title.textContent = heading;
         message.textContent = "Ask your friend for a new invite or check the room code.";
         document.getElementById("room").hidden = true;
       }
-      if (!code) unavailable("This invite is invalid");
-      else fetch("/api/sessions/" + code, { cache: "no-store" })
-        .then(async response => {
-          if (response.status === 404) return unavailable("This room has ended");
-          if (!response.ok) throw Error();
-          const room = await response.json();
-          if (room.status === "matched") {
-            title.textContent = "Dinner is decided";
-            message.textContent = room.matchedDish ? "Your group already found a match." : "Reopen the result on the device you used to vote.";
-            if (browser) browser.textContent = "See the match";
-          } else if (browser) {
-            message.textContent = room.mode === "cook-in"
-              ? "Vote on recipes with your group. No sign-in needed."
-              : "Vote on restaurants with your group. No sign-in needed.";
-          }
+      const rawHash = window.location.hash.replace(/^#/, "").trim();
+      const pathCode = codeEl.textContent.trim().toUpperCase();
+      let code = "";
+      if (rawHash) {
+        const normalized = rawHash.toUpperCase();
+        if (codePattern.test(normalized)) {
+          code = normalized;
+        } else {
+          removeTab(INVITE_KEY);
+          scrubUrl();
+        }
+      } else if (codePattern.test(pathCode)) {
+        code = pathCode;
+      } else if (window.location.pathname === "/join") {
+        const saved = (readTab(INVITE_KEY) || "").trim().toUpperCase();
+        if (codePattern.test(saved)) code = saved;
+      }
+      if (!code) {
+        unavailable("This invite is invalid");
+      } else {
+        codeEl.textContent = code;
+        if (appLink) appLink.href = "forkit://join/" + code;
+        if (saveTab(INVITE_KEY, code)) {
+          scrubUrl();
+        } else if (window.location.pathname !== "/join") {
+          try { window.history.replaceState(null, "", "/join#" + code); } catch {}
+        }
+        if (browser) {
+          browser.href = "/swipe#" + code;
+          browser.addEventListener("click", (event) => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            if (saveTab(ACTIVE_ROOM_KEY, code)) {
+              removeTab(INVITE_KEY);
+              event.preventDefault();
+              window.location.assign("/swipe");
+            }
+          });
+        }
+        fetch("/api/sessions/lookup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
+          cache: "no-store",
         })
-        .catch(() => { message.textContent = "We couldn’t check the room. Try opening it or refresh the page."; });
+          .then(async response => {
+            if (response.status === 404) {
+              removeTab(INVITE_KEY);
+              return unavailable("This room has ended");
+            }
+            if (response.status === 429) {
+              message.textContent = "Too many attempts. Please wait a moment and refresh the page.";
+              return;
+            }
+            if (!response.ok) throw Error();
+            const room = await response.json();
+            if (room.status === "matched") {
+              title.textContent = "Dinner is decided";
+              message.textContent = room.matchedDish ? "Your group already found a match." : "Reopen the result on the device you used to vote.";
+              if (browser) browser.textContent = "See the match";
+            } else if (browser) {
+              message.textContent = room.mode === "cook-in"
+                ? "Vote on recipes with your group. No sign-in needed."
+                : "Vote on restaurants with your group. No sign-in needed.";
+            }
+          })
+          .catch(() => { message.textContent = "We couldn’t check the room. Try opening it or refresh the page."; });
+      }
     </script>
   </body>
 </html>

@@ -2,7 +2,7 @@ import { Platform, Share } from "react-native";
 import { getApiUrl } from "./query-client";
 
 export function joinLink(code: string): string {
-  return new URL(`join/${code.toUpperCase()}`, getApiUrl()).href;
+  return new URL(`join#${code.toUpperCase()}`, getApiUrl()).href;
 }
 
 export async function shareSessionCode(code: string): Promise<string> {

@@ -120,14 +120,15 @@ async function deliverLeave(entry: PendingLeave): Promise<number | null> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), PENDING_LEAVE_REQUEST_TIMEOUT_MS);
   try {
-    const url = new URL(
-      `/api/sessions/${encodeURIComponent(entry.code)}/leave`,
-      getApiUrl()
-    ).toString();
+    const url = new URL("/api/sessions/leave", getApiUrl()).toString();
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId: entry.memberId, reconnectToken: entry.reconnectToken }),
+      body: JSON.stringify({
+        code: entry.code,
+        userId: entry.memberId,
+        reconnectToken: entry.reconnectToken,
+      }),
       signal: controller.signal,
     });
     return res.status;
@@ -203,7 +204,7 @@ export async function queuePendingLeave(item: {
 }
 
 /**
- * Retries queued offline leaves via `POST /api/sessions/:code/leave` until
+ * Retries queued offline leaves via `POST /api/sessions/leave` until
  * acknowledged, rejected as invalid/missing, or expired after 65 minutes.
  */
 export function flushPendingLeaves(options?: { resetBackoff?: boolean }): Promise<void> {

@@ -119,7 +119,8 @@ describe("website redirects from the app server", () => {
     assert.equal(websiteRedirect(site, "/get?utm_source=ig"), `${site}/get?utm_source=ig`);
     assert.equal(websiteRedirect(site, "/home-media/r7.webp"), `${site}/home-media/r7.webp`);
     for (const url of [
-      "/api/health", "/api/sessions/ABC123", "/ws", "/join/ABC123", "/manifest", "/preview",
+      "/api/health", "/api/sessions/lookup", "/api/sessions/leave", "/api/sessions/ABC123",
+      "/ws", "/join", "/join/ABC123", "/swipe", "/manifest", "/preview",
       "/assets/dishes/pad-thai.jpg", "/.well-known/apple-app-site-association",
       "http://evil.example/privacy",
     ]) {

@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "node:http";
 import type { Deck, Dish, Meal, SampleReason, SessionMode } from "../lib/food-data";
 import { DECKS, MEALS, shuffleDishes, shuffleRecipes } from "../lib/food-data";
@@ -26,6 +26,7 @@ import {
 import { selectedRecipes } from "../shared/recipe-selection";
 import { validGroupSize } from "../shared/voting";
 import { encodeDeck } from "../shared/menu-deck";
+import { normalizeRoomCode } from "../shared/room-code";
 import { attachWebSocket } from "./ws";
 
 export async function registerRoutes(
@@ -192,23 +193,31 @@ export async function registerRoutes(
     );
   });
 
-  app.get("/api/sessions/:code", (req, res) => {
+  function handleSessionLookup(req: Request, res: Response, rawCode: unknown, rejectMalformed: boolean) {
+    res.set("Cache-Control", "no-store");
     const clientIp = clientIpFromIncoming(req);
     if (!failedLookupLimiter.canAllow(clientIp)) {
       return res
         .status(429)
         .json({ error: "Too many failed room lookups. Please wait a moment and try again." });
     }
-    const code = String(req.params.code || "").trim().toUpperCase();
-    const session = code ? sessions.get(code) : undefined;
+    const code = normalizeRoomCode(rawCode);
+    if (!code) {
+      failedLookupLimiter.record(clientIp);
+      return res
+        .status(rejectMalformed ? 400 : 404)
+        .json({ error: rejectMalformed ? "Invalid room code" : "Session not found" });
+    }
+    const session = sessions.get(code);
     if (!session) {
       failedLookupLimiter.record(clientIp);
       return res.status(404).json({ error: "Session not found" });
     }
-    res.json(getPublicSessionSummary(session));
-  });
+    return res.json(getPublicSessionSummary(session));
+  }
 
-  app.post("/api/sessions/:code/leave", (req, res) => {
+  function handleSessionLeave(req: Request, res: Response, rawCode: unknown, rejectMalformed: boolean) {
+    res.set("Cache-Control", "no-store");
     const clientIp = clientIpFromIncoming(req);
     if (!failedLookupLimiter.canAllow(clientIp)) {
       return res
@@ -227,8 +236,14 @@ export async function registerRoutes(
       return res.status(400).json({ error: "Invalid leave credentials" });
     }
 
-    const code = String(req.params.code || "").trim().toUpperCase();
-    const session = code ? sessions.get(code) : undefined;
+    const code = normalizeRoomCode(rawCode);
+    if (!code) {
+      if (!rejectMalformed) failedLookupLimiter.record(clientIp);
+      return res
+        .status(rejectMalformed ? 400 : 404)
+        .json({ error: rejectMalformed ? "Invalid room code" : "Session not found" });
+    }
+    const session = sessions.get(code);
     if (!session) {
       failedLookupLimiter.record(clientIp);
       return res.status(404).json({ error: "Session not found" });
@@ -243,6 +258,24 @@ export async function registerRoutes(
 
     leaveSession(session, userId);
     return res.json({ ok: true });
+  }
+
+  app.post("/api/sessions/lookup", (req, res) => {
+    const rawCode = req.body && typeof req.body === "object" ? (req.body as { code?: unknown }).code : undefined;
+    return handleSessionLookup(req, res, rawCode, true);
+  });
+
+  app.get("/api/sessions/:code", (req, res) => {
+    return handleSessionLookup(req, res, req.params.code, false);
+  });
+
+  app.post("/api/sessions/leave", (req, res) => {
+    const rawCode = req.body && typeof req.body === "object" ? (req.body as { code?: unknown }).code : undefined;
+    return handleSessionLeave(req, res, rawCode, true);
+  });
+
+  app.post("/api/sessions/:code/leave", (req, res) => {
+    return handleSessionLeave(req, res, req.params.code, false);
   });
 
   return httpServer;

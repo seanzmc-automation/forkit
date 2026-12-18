@@ -198,9 +198,9 @@ export async function checkRoomRelease({ url, main, git, request = fetch }) {
     problems.push("could not verify health and deployed revision against main");
   }
   try {
-    const invite = await (await read("/join/DEMO42")).text();
-    if (!invite.includes('href="/swipe/DEMO42"')) problems.push("browser invite unavailable");
-    const page = await (await read("/swipe/DEMO42")).text();
+    const invite = await (await read("/join")).text();
+    if (!invite.includes('id="browser"') || !invite.includes('href="/swipe"')) problems.push("browser invite unavailable");
+    const page = await (await read("/swipe")).text();
     const scripts = [...page.matchAll(/<script\b[^>]*\bsrc="(\/_expo\/static\/js\/web\/[\w.-]+\.js)"/g)];
     if (!scripts.length || !scripts.some(([, src]) => src.includes("/entry-")))
       throw new Error("missing web entry");

@@ -14,6 +14,7 @@ import {
   type PublicOrigin,
 } from "./origin";
 import { registerRoutes } from "./routes";
+import { normalizeRoomCode } from "../shared/room-code";
 import * as fs from "fs";
 import * as path from "path";
 
@@ -158,25 +159,31 @@ function configureExpoAndLanding(
     app.use("/_expo", express.static(path.join(guestRoot, "_expo"), { immutable: true, maxAge: "1y" }));
     app.use("/assets", express.static(path.join(guestRoot, "assets"), { immutable: true, maxAge: "1y" }));
     app.get("/favicon.ico", (_req, res) => res.sendFile("favicon.ico", { root: guestRoot }));
-    app.get(["/swipe/:code", "/session/:code", "/match", "/notices", "/home"], sendGuest);
+    app.get(["/swipe", "/swipe/:code", "/session/:code", "/match", "/notices", "/home"], sendGuest);
     app.get("/", (req, res, next) => {
-      if (typeof req.query.room === "string" && /^[A-Z0-9]{4,8}$/i.test(req.query.room)) sendGuest(req, res);
+      if (req.query.room === "1" || (typeof req.query.room === "string" && normalizeRoomCode(req.query.room))) sendGuest(req, res);
       else next();
     });
   }
 
-  // Universal links continue to open the installed app. Opening the web
-  // invitation only checks a public summary and never takes a seat.
+  // Legacy /join/CODE universal links continue to open the installed app directly.
+  // New /join#CODE invites land on this web page (with Swipe in browser and
+  // Open in ForkIt via forkit://join/CODE) so shipped builds that only parse
+  // path codes are not broken. Opening the web invitation only checks a public
+  // summary and never takes a seat.
   const joinTemplate = fs.readFileSync(path.resolve(process.cwd(), "server", "templates", "join.html"), "utf-8");
   app.get(["/join", "/join/:code"], (req, res) => {
-    const code = String(req.params.code ?? "").toUpperCase();
-    const valid = /^[A-Z0-9]{4,8}$/.test(code);
+    const hasPathCode = req.params.code !== undefined;
+    const code = hasPathCode ? normalizeRoomCode(req.params.code) ?? "" : "";
+    const valid = !hasPathCode || Boolean(code);
+    const appHref = code ? `forkit://join/${code}` : "forkit://join";
     const html = joinTemplate
       .replace(/APP_NAME_PLACEHOLDER/g, () => escapeHtml(appName))
-      .replace(/CODE_PLACEHOLDER/g, valid ? code : "")
+      .replace(/CODE_PLACEHOLDER/g, code)
+      .replace(/APP_LINK_HREF_PLACEHOLDER/g, appHref)
       .replace("BROWSER_LINK_PLACEHOLDER", browserReady && valid
-        ? `<a class="button primary" id="browser" href="/swipe/${code}">Swipe in browser</a>` : "");
-    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+        ? `<a class="button primary" id="browser" href="/swipe">Swipe in browser</a>` : "");
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex" });
     res.status(valid ? 200 : 400).type("html").send(html);
   });
 

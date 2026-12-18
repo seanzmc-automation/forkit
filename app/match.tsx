@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { Text, useTabletLayout } from "@/components/Reading";
-import { releaseResult, resultFor } from "@/lib/match-route";
+import { releaseResult, resolveMatchRecoveryCode, resultFor } from "@/lib/match-route";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
@@ -40,6 +40,8 @@ import { SwipeReview } from "@/components/SwipeReview";
 import { ConfettiCannons } from "@/components/ConfettiCannons";
 import { useReviewPrompt } from "@/lib/store-review";
 import { getApiUrl } from "@/lib/query-client";
+import { setTabRoomCode } from "@/lib/tab-storage";
+import { normalizeRoomCode } from "@/shared/room-code";
 
 const MEAL_DECIDED: Record<Meal, string> = {
   breakfast: "Breakfast is decided!",
@@ -49,14 +51,27 @@ const MEAL_DECIDED: Record<Meal, string> = {
 
 export default function MatchScreen() {
   const { code } = useLocalSearchParams<{ code?: string }>();
-  return <RoomResult key={code} code={code} />;
+  const paramCode = normalizeRoomCode(code);
+  return <RoomResult key={paramCode ?? "match"} paramCode={paramCode} />;
 }
 
-function RoomResult({ code }: { code?: string }) {
-  const [result] = useState(() => resultFor(code));
+function RoomResult({ paramCode }: { paramCode?: string }) {
+  const [result] = useState(() => resultFor(paramCode));
+  const [recoveryCode] = useState(() =>
+    resolveMatchRecoveryCode(paramCode, Platform.OS === "web")
+  );
   useEffect(() => releaseResult(result), [result]);
-  if (!result && code && /^[A-Z0-9]{6}$/.test(code)) {
-    return <Redirect href={{ pathname: "/swipe/[code]", params: { code } }} />;
+  useEffect(() => {
+    if (Platform.OS !== "web" || result || !recoveryCode) return;
+    if (setTabRoomCode(recoveryCode)) {
+      router.replace("/swipe");
+    } else if (typeof window !== "undefined") {
+      window.location.replace(`/swipe#${recoveryCode}`);
+    }
+  }, [recoveryCode, result]);
+  if (!result && recoveryCode) {
+    if (Platform.OS === "web") return null;
+    return <Redirect href={{ pathname: "/swipe/[code]", params: { code: recoveryCode } }} />;
   }
   return <ResultScreen result={result} />;
 }
@@ -74,9 +89,15 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
   const placeId = initialDish?.placeReference ? initialDish.placeId : undefined;
   const [roomMatch, setRoomMatch] = useState<{ code: string; dish: Dish } | null>(null);
   useEffect(() => {
-    if (!placeId || !code || !/^[A-Z0-9]{6}$/.test(code)) return;
+    if (!placeId || !code || !normalizeRoomCode(code)) return;
     const controller = new AbortController();
-    fetch(new URL(`api/sessions/${code}`, getApiUrl()).href, { signal: controller.signal })
+    fetch(new URL("api/sessions/lookup", getApiUrl()).href, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+      cache: "no-store",
+      signal: controller.signal,
+    })
       .then((response) => response.ok ? response.json() : null)
       .then((room) => {
         if (!controller.signal.aborted && room?.matchedDish?.placeId === placeId) {
