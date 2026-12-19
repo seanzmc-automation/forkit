@@ -46,6 +46,16 @@ export function removeChoice(library: Library, id: string): Library {
   };
 }
 
+/** Adds a collection, or updates one in place so a rename never moves or refills it. */
+export function saveCollection(library: Library, next: Collection, original?: Collection): Library {
+  return {
+    ...library,
+    collections: original
+      ? library.collections.map(group => group === original ? next : group)
+      : [next, ...library.collections],
+  };
+}
+
 export function choicesFor(recipes: RecipeChoice[], ids: string[]) {
   return ids.map(id => recipes.find(item => recipeId(item) === id));
 }

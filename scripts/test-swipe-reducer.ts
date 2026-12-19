@@ -546,7 +546,21 @@ describe("N6: early votes before userId resolves and match review guard", () => 
     const voted = reduceSwipeRoom(planned, { type: "vote", direction: "like", dish: c1 }).state;
     assert.equal(voted.deck.plannedCount, 4);
     assert.equal(reduceSwipeRoom(voted, { type: "plan_group", count: null }).state.deck.plannedCount, undefined);
-    assert.equal(reduceSwipeRoom(voted, { type: "switch_deck", deck: local.deck }).state.deck.plannedCount, undefined);
+
+    // New solo picks keep the plan until the host chooses Automatic.
+    const switchTo = (from: typeof voted, deck: typeof local.deck) =>
+      reduceSwipeRoom(from, { type: "switch_deck", deck }).state;
+    const picks = switchTo(voted, { ...local.deck, dishes: [c2], shortlist: true });
+    assert.equal(picks.deck.plannedCount, 4);
+    assert.deepEqual(picks.deck.dishes, [c2]);
+    assert.equal(switchTo(switchTo(picks, local.deck), local.deck).deck.plannedCount, 4);
+    const automatic = reduceSwipeRoom(voted, { type: "plan_group", count: null }).state;
+    assert.equal(switchTo(automatic, local.deck).deck.plannedCount, undefined);
+    // Dine Out has no plan of its own, and returning restores the saved Cook In deck.
+    const dine = switchTo(voted, { ...local.deck, mode: "dine-out", dishes: [p1d1] });
+    assert.equal(dine.deck.plannedCount, undefined);
+    assert.equal(switchTo(dine, local.deck).deck.plannedCount, undefined);
+    assert.equal(switchTo(dine, voted.deck).deck.plannedCount, 4);
 
     const session = makeSession({ mode: "cook-in", expectedCount: 4 });
     const shared = reduceSwipeRoom(voted, {
@@ -555,6 +569,7 @@ describe("N6: early votes before userId resolves and match review guard", () => 
     assert.equal(shared.deck.plannedCount, undefined);
     assert.equal(shared.deck.session?.expectedCount, 4);
     assert.equal(reduceSwipeRoom(shared, { type: "plan_group", count: 2 }).changed, false);
+    assert.equal(switchTo(shared, local.deck).deck.plannedCount, undefined, "a room's plan stays with that room");
   });
 
   it("replays the latest solo shortlist votes in the new room's first round", () => {

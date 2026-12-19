@@ -26,6 +26,7 @@ const SERVER_WATCH_PATTERNS = [
 const WEBSITE_WATCH_PATTERNS = [
   "website/**",
   "server/origin.ts",
+  "shared/room-code.ts",
   "lib/food-data.ts",
   "lib/recipes.ts",
   "assets/sounds/**",

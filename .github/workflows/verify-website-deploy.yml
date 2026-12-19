@@ -11,6 +11,7 @@ on:
     paths:
       - "website/**"
       - "server/origin.ts"
+      - "shared/room-code.ts"
       - "lib/food-data.ts"
       - "lib/recipes.ts"
       - "assets/sounds/**"

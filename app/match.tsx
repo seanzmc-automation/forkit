@@ -42,6 +42,7 @@ import { recipeFor } from "@/lib/recipes";
 import { SampleRoomNotice } from "@/components/SampleRoomNotice";
 import { SwipeReview } from "@/components/SwipeReview";
 import { ConfettiCannons } from "@/components/ConfettiCannons";
+import { markMatchShown } from "@/lib/push";
 import { useReviewPrompt } from "@/lib/store-review";
 import { getApiUrl } from "@/lib/query-client";
 import { forgetTabRoom, setTabRoomCode } from "@/lib/tab-storage";
@@ -88,6 +89,7 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
     return () => { mounted.current = false; };
   }, []);
   useReviewPrompt(code);
+  useEffect(() => { if (code) markMatchShown(code); }, [code]);
   const insets = useSafeAreaInsets();
   const { width, height } = useSafeAreaFrame();
   const { fontScale } = useWindowDimensions();
@@ -165,20 +167,20 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <Animated.View entering={FadeInDown.delay(100)} style={styles.matchHeader}>
+        {dish && <Animated.View entering={FadeInDown.delay(100)} style={styles.matchHeader}>
           <View style={styles.matchBadge}>
             <Ionicons name="flame" size={16} color={Colors.accent} />
             <Text maxFontSizeMultiplier={1.8} style={styles.matchBadgeText}>{"IT'S A MATCH"}</Text>
             <Ionicons name="flame" size={16} color={Colors.accent} />
           </View>
           <Text maxFontSizeMultiplier={2} style={styles.matchTitle}>
-            {dish?.mode === "cook-in" ? "Tonight's recipe!" : MEAL_DECIDED[meal ?? "dinner"] ?? MEAL_DECIDED.dinner}
+            {dish.mode === "cook-in" ? "Tonight's recipe!" : MEAL_DECIDED[meal ?? "dinner"] ?? MEAL_DECIDED.dinner}
           </Text>
           <Text style={styles.matchSubtitle}>
             {/* Dine-out matches on the restaurant; the dish shown is its most-liked one. */}
-            {dish?.mode === "cook-in" ? "Your group swiped right on this one" : "Your group swiped right on this restaurant"}
+            {dish.mode === "cook-in" ? "Your group swiped right on this one" : "Your group swiped right on this restaurant"}
           </Text>
-        </Animated.View>
+        </Animated.View>}
 
         {dish && (
           <View style={columns ? styles.columns : styles.stack}>
@@ -323,7 +325,10 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
         {!dish && (
           <Animated.View entering={FadeIn.delay(300)} style={styles.noDish}>
             <Ionicons name="restaurant" size={56} color={Colors.accent} />
-            <Text style={styles.noDishText}>Your group found a match!</Text>
+            <Text accessibilityRole="header" style={styles.noDishText}>This page can’t show your match</Text>
+            <Text style={styles.matchSubtitle}>
+              Open your invite link again to see what your group picked. Rooms close after a while.
+            </Text>
           </Animated.View>
         )}
 
@@ -361,7 +366,7 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
           )}
         </Animated.View>
       </ScrollView>
-      <ConfettiCannons />
+      {dish && <ConfettiCannons />}
     </LinearGradient>
   );
 }

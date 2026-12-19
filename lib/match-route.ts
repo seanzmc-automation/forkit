@@ -1,6 +1,7 @@
 import type { Dish, Meal, SampleReason } from "./food-data";
 import type { ReviewedSwipe } from "./swipe-review";
-import { getTabMatchRecoveryCode, setTabMatchRoom } from "./tab-storage";
+import { getTabMatchRecoveryCode, setTabMatchRoom, TAB_MATCH_SOLO_MARKER } from "./tab-storage";
+import { normalizeRoomCode } from "../shared/room-code";
 
 type Result = { dish: Dish; code?: string; meal?: Meal; sample?: SampleReason; swipes?: ReviewedSwipe[] };
 let pending: Result | undefined;
@@ -8,17 +9,23 @@ let pending: Result | undefined;
 // Result routes carry no room code so browser URLs and history stay free of
 // active codes. On web, record either the room code that produced the result
 // or a solo marker in tab storage so reloading /match only recovers a matching
-// room and never falls back to an unrelated active room.
+// room and never falls back to an unrelated active room. If the browser blocks
+// tab storage, the code stays in the URL fragment, which no server receives.
 export function matchRoute(result: Result | { code: string; dish?: undefined }) {
   pending = result.dish ? result : undefined;
   if (!result.dish) return { pathname: "/swipe/[code]", params: { code: result.code } } as const;
-  setTabMatchRoom(result.code);
-  return { pathname: "/match" } as const;
+  if (setTabMatchRoom(result.code) || typeof document === "undefined") {
+    return { pathname: "/match" } as const;
+  }
+  return { pathname: "/match", params: { "#": normalizeRoomCode(result.code) ?? TAB_MATCH_SOLO_MARKER } } as const;
 }
 
 export function resolveMatchRecoveryCode(paramCode: string | undefined, isWeb: boolean): string | undefined {
   if (paramCode) return paramCode;
-  return isWeb ? getTabMatchRecoveryCode() : undefined;
+  if (!isWeb) return undefined;
+  // A fragment means storage failed for this result, so anything stored is older.
+  const fragment = window.location?.hash.replace(/^#/, "");
+  return fragment ? normalizeRoomCode(fragment) : getTabMatchRecoveryCode();
 }
 
 export function resultFor(code?: string) {

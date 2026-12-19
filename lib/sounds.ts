@@ -54,9 +54,16 @@ export function playCue(cue: keyof typeof clips) {
 // A room has one final match. Its live socket and foreground push can arrive
 // in either order, including after navigation to another screen.
 const recentMatches = new Set<string>();
-export function ringForMatch(code: string) {
-  if (AppState.currentState !== "active" || recentMatches.has(code)) return;
+function firstRing(code: string) {
+  if (recentMatches.has(code)) return false;
   recentMatches.add(code);
   if (recentMatches.size > 32) recentMatches.delete(recentMatches.values().next().value!);
-  playCue("match");
+  return true;
+}
+export function ringForMatch(code: string) {
+  if (AppState.currentState === "active" && firstRing(code)) playCue("match");
+}
+/** Hands a match's one bell to its notification. False if it already rang or sounds are muted. */
+export function alertRingsForMatch(code: string) {
+  return firstRing(code) && !muted;
 }

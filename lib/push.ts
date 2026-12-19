@@ -4,7 +4,7 @@ import { Platform } from "react-native";
 import type * as NotificationsModule from "expo-notifications";
 import { DISHES, RECIPES, matchPlaceReference, type Dish, type Meal, type SampleReason } from "./food-data";
 import { BELL_CHANNEL, MATCH_SOUND_FILE, type MatchChannel } from "../shared/match-sound";
-import { ringForMatch } from "./sounds";
+import { alertRingsForMatch, ringForMatch } from "./sounds";
 
 // expo-notifications needs native code. Builds made before it was added (and
 // the web build) don't have it, so load it defensively and treat push as
@@ -19,14 +19,39 @@ if (Platform.OS !== "web") {
   }
 }
 
-// In the foreground the WebSocket already moves everyone to the match screen,
-// so a banner on top would just repeat it.
+// The room whose live socket will move this device to the match screen, and
+// rooms whose result has already been on screen.
+let liveRoom: string | undefined;
+const shownMatches = new Set<string>();
+
+export function watchLiveRoom(code: string): () => void {
+  liveRoom = code;
+  return () => {
+    if (liveRoom === code) liveRoom = undefined;
+  };
+}
+
+export function markMatchShown(code: string) {
+  shownMatches.add(code);
+  if (shownMatches.size > 32) shownMatches.delete(shownMatches.values().next().value!);
+}
+
+// With the app open, a banner would only repeat a match its room is showing.
+// On any other screen it is the only sign of the match. It then plays its own
+// sound, because Android never pops up a silent notification.
 try {
   Notifications?.setNotificationHandler({
     handleNotification: async ({ request }) => {
       const data = request.content.data;
-      if (data?.type === "match" && typeof data.code === "string") ringForMatch(data.code);
-      return { shouldShowBanner: false, shouldShowList: false, shouldPlaySound: false, shouldSetBadge: false };
+      const code = data?.type === "match" && typeof data.code === "string" ? data.code : undefined;
+      const show = !!code && code !== liveRoom && !shownMatches.has(code);
+      if (code && !show) ringForMatch(code);
+      return {
+        shouldShowBanner: show,
+        shouldShowList: show,
+        shouldPlaySound: show && alertRingsForMatch(code),
+        shouldSetBadge: false,
+      };
     },
   });
 } catch {

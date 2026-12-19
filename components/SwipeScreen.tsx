@@ -30,7 +30,7 @@ import { dineRequest, preferredDineSettings, rememberDineSettings, type DineSett
 import { mealForTime, shuffleDishes, shuffleRecipes, type Dish, type SessionMode } from "@/lib/food-data";
 import { getRoomIdentity, type RoomIdentity } from "@/lib/member-id";
 import { RecipeSafety } from "./RecipeSafety";
-import { getMatchPushRegistration } from "@/lib/push";
+import { getMatchPushRegistration, watchLiveRoom } from "@/lib/push";
 import { flushPendingLeaves, useOverdueLeaveCount } from "@/lib/pending-leaves";
 import { playCue, ringForMatch, setSoundsMuted, useSoundsMuted } from "@/lib/sounds";
 import { apiRequest } from "@/lib/query-client";
@@ -284,6 +284,7 @@ export function SwipeScreen({
   );
   const connected =
     focused && room.status === "connected" && !!liveDeck.session?.members.some((m) => m.id === userId) && !lost;
+  useEffect(() => connected && liveDeck.code ? watchLiveRoom(liveDeck.code) : undefined, [connected, liveDeck.code]);
   // Cook In starts locally. For a room with a code, wait for confirmed
   // membership and count away members too.
   const solo = !lost && (!liveDeck.code ||

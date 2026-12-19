@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { getWsUrl, readRoomMessage, type WsMessage } from "./websocket";
 import { clearRoomIdentity } from "./member-id";
 import { recipeJoinOptions } from "./recipe-safety";
@@ -176,8 +176,13 @@ export function useSwipeRoom(
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") reconnect();
     });
+    // A browser tab left open through an outage runs out of retries without
+    // ever leaving the foreground.
+    const web = Platform.OS === "web" && typeof window !== "undefined" ? window : undefined;
+    web?.addEventListener("online", reconnect);
     return () => {
       sub.remove();
+      web?.removeEventListener("online", reconnect);
       disconnect();
       stop.current = () => {};
       retry.current = () => {};

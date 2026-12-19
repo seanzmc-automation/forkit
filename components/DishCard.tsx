@@ -157,12 +157,13 @@ export function DishCard({
         />
       )}
 
-      <Animated.View style={[styles.likeStamp, likeStyle]}>
+      {/* Drag feedback only. Invisible at rest, but screen readers would still read it. */}
+      <Animated.View aria-hidden style={[styles.likeStamp, likeStyle]}>
         <Ionicons name="heart" size={28} color={Colors.green} />
         <Text style={[styles.stampText, { color: Colors.green }]}>YUMMY</Text>
       </Animated.View>
 
-      <Animated.View style={[styles.passStamp, passStyle]}>
+      <Animated.View aria-hidden style={[styles.passStamp, passStyle]}>
         <Ionicons name="close" size={28} color={Colors.red} />
         <Text style={[styles.stampText, { color: Colors.red }]}>NOPE</Text>
       </Animated.View>

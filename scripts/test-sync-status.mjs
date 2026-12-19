@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
+import { build } from "esbuild";
 import {
   CLIENT_LOCKFILE_PATH,
   CLIENT_PATHS,
   SERVER_PATHS,
+  WEBSITE_PATHS,
   checkRoomRelease,
   evaluateLag,
   evaluatePlatformApp,
@@ -456,4 +459,39 @@ describe("room release check", () => {
       ["https://play.example", "HEAD", "/_expo/static/js/web/entry-test.js", "error"],
     ]);
   });
+});
+
+describe("deploy inputs", () => {
+  const railway = readFileSync(".railway/railway.ts", "utf8");
+  const quoted = (text) => [...text.matchAll(/"([^"]+)"/g)].map((m) => m[1].replace(/\/\*\*$/, "")).sort();
+  const watched = (name) => quoted(railway.split(`const ${name} = [`)[1].split("];")[0]);
+  const workflow = (file) =>
+    quoted(readFileSync(`.github/workflows/${file}`, "utf8").split(/^    paths:$/m)[1].split("workflow_dispatch")[0]);
+
+  for (const { name, entry, paths, patterns, file, exceptions } of [
+    {
+      name: "room server", entry: "server/index.ts", paths: SERVER_PATHS,
+      patterns: "SERVER_WATCH_PATTERNS", file: "verify-deploy.yml",
+      // In production these only feed website pages that redirect to the website
+      // service. Watching them would restart live rooms for nothing.
+      exceptions: ["website/site.ts", "lib/recipes.ts"],
+    },
+    {
+      name: "website", entry: "website/index.ts", paths: WEBSITE_PATHS,
+      patterns: "WEBSITE_WATCH_PATTERNS", file: "verify-website-deploy.yml", exceptions: [],
+    },
+  ]) {
+    it(`lists every file bundled into the ${name}, the same way in all three places`, async () => {
+      const list = [...paths].sort();
+      assert.deepEqual(watched(patterns), list);
+      assert.deepEqual(workflow(file), list);
+      const { metafile } = await build({
+        entryPoints: [entry], bundle: true, platform: "node", format: "esm",
+        packages: "external", metafile: true, write: false, outdir: "unused",
+      });
+      const missing = Object.keys(metafile.inputs).filter((input) =>
+        !list.some((path) => input === path || input.startsWith(`${path}/`)));
+      assert.deepEqual(missing.sort(), [...exceptions].sort());
+    });
+  }
 });

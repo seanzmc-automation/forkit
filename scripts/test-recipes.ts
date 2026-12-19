@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { emptyDraft, importRecipe, recipeLink, recipePreview } from "../lib/recipe-import";
-import { choicesFor, editedRecipe, MIN_OWN_DECK, mixedDeckSize, readLibrary, recipeDeck, removeChoice, saveChoice } from "../lib/recipe-library";
+import { choicesFor, editedRecipe, MIN_OWN_DECK, mixedDeckSize, readLibrary, recipeDeck, removeChoice, saveChoice, saveCollection } from "../lib/recipe-library";
 import { ingredientText, recipeFor, recipeLine, shoppingListText } from "../lib/recipes";
 import { MAX_CHOICES, recipeCard, selectedRecipes } from "../shared/recipe-selection";
 import { RECIPES, shuffleRecipes } from "../lib/food-data";
@@ -52,6 +52,17 @@ test("A local collection preserves identity across edits, restart, sorting and d
   assert.throws(() => readLibrary("not-json"));
   assert.throws(() => readLibrary('{"recipes":["invented"],"collections":[]}'));
   assert.throws(() => readLibrary(JSON.stringify({ ...shelf, recipes: ["r3"] })));
+});
+
+test("Renaming a collection keeps its recipes, their order and its place", () => {
+  const kept = { recipes: ["r1", "r2", "r3"], collections: [
+    { name: "A", ids: ["r1"] }, { name: "B", ids: ["r3", "r2"] }, { name: "C", ids: ["r2"] },
+  ] };
+  const b = kept.collections[1];
+  assert.deepEqual(saveCollection(kept, { ...b, name: "B2" }, b), {
+    recipes: kept.recipes, collections: [kept.collections[0], { name: "B2", ids: ["r3", "r2"] }, kept.collections[2]],
+  });
+  assert.deepEqual(saveCollection(kept, { name: "New", ids: ["r1"] }).collections.map(c => c.name), ["New", "A", "B", "C"]);
 });
 
 test("Retired built-ins leave personal recipes and the rest of a collection usable", () => {

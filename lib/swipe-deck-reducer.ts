@@ -376,10 +376,15 @@ export function reduceSwipeRoom(
       };
     }
 
-    case "switch_deck":
+    case "switch_deck": {
+      // Changing solo recipes doesn't change who is coming. Keep the planned
+      // size until the host picks Automatic. A room's own plan never carries.
+      const plannedCount = !state.deck.code && !action.deck.code &&
+        state.deck.mode === "cook-in" && action.deck.mode === "cook-in"
+        ? state.deck.plannedCount : undefined;
       return {
         state: {
-          deck: action.deck,
+          deck: plannedCount ? { plannedCount, ...action.deck } : action.deck,
           lost: false,
           loadingRound: false,
           notice: "",
@@ -388,6 +393,7 @@ export function reduceSwipeRoom(
         changed: true,
         effects: { clearOutgoing: true, clearSharePending: true },
       };
+    }
 
     case "plan_group":
       if (state.deck.code || state.deck.mode !== "cook-in") return noOp(state);

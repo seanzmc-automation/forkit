@@ -176,7 +176,7 @@ describe("tab-scoped room recovery", () => {
     getItem: (key: string) => string | null;
     setItem: (key: string, value: string) => void;
     removeItem: (key: string) => void;
-  }) {
+  }, location?: { hash: string }) {
     const bundle = esbuild.buildSync({
       stdin: {
         contents: 'export * from "./lib/tab-storage"; export * from "./lib/match-route";',
@@ -185,10 +185,10 @@ describe("tab-scoped room recovery", () => {
       bundle: true, platform: "node", format: "cjs", write: false, packages: "external",
     });
     const mod = { exports: {} as Record<string, unknown> };
-    const run = new Function("module", "require", "window", bundle.outputFiles[0].text);
+    const run = new Function("module", "require", "window", "document", bundle.outputFiles[0].text);
     run(mod, (name: string) => {
       throw Error("Unexpected dependency " + name);
-    }, { sessionStorage: storage });
+    }, { sessionStorage: storage, location }, {});
     return mod.exports as typeof import("../lib/tab-storage") &
       typeof import("../lib/match-route");
   }
@@ -226,6 +226,43 @@ describe("tab-scoped room recovery", () => {
     const matchSrc = fs.readFileSync(path.resolve("app/match.tsx"), "utf8");
     assert.ok(matchSrc.includes("resolveMatchRecoveryCode("), "app/match.tsx must use resolveMatchRecoveryCode");
     assert.equal(matchSrc.includes("getTabRoomCode()"), false, "app/match.tsx must not fall back to getTabRoomCode()");
+  });
+
+  it("keeps the match room in the URL fragment when tab storage is blocked", () => {
+    const dish = { id: "r1", name: "Tacos" } as Dish;
+    const data = new Map<string, string>();
+    let blocked = false;
+    const read = <T,>(fn: () => T) => {
+      if (blocked) throw new Error("SecurityError");
+      return fn();
+    };
+    const location = { hash: "" };
+    const mod = loadWebTabBundle({
+      getItem: (key) => read(() => data.get(key) ?? null),
+      setItem: (key, value) => read(() => data.set(key, value)),
+      removeItem: (key) => read(() => data.delete(key)),
+    }, location);
+    const open = (code?: string) => {
+      const route = mod.matchRoute({ dish, code }) as { params?: Record<string, string> };
+      location.hash = route.params ? "#" + route.params["#"] : "";
+      mod.releaseResult(mod.resultFor());
+      return mod.resolveMatchRecoveryCode(undefined, true);
+    };
+    assert.equal(open("ROOMAA"), "ROOMAA");
+    assert.equal(location.hash, "", "a stored code stays out of the URL");
+    blocked = true;
+    assert.equal(open("ROOMBB"), "ROOMBB");
+    assert.equal(location.hash, "#ROOMBB");
+    // Storage that reads again but still holds an older room must not win.
+    blocked = false;
+    assert.equal(mod.getTabMatchRecoveryCode(), "ROOMAA");
+    assert.equal(mod.resolveMatchRecoveryCode(undefined, true), "ROOMBB");
+    blocked = true;
+    assert.equal(open(undefined), undefined, "a result without a room recovers nothing");
+    blocked = false;
+    assert.equal(mod.resolveMatchRecoveryCode(undefined, true), undefined);
+    assert.equal(open("ROOMCC"), "ROOMCC");
+    assert.equal(location.hash, "");
   });
 
   it("keeps hosted Home (?room=1) and joined /swipe rooms in separate tab-storage keys", () => {
@@ -574,8 +611,10 @@ describe("room connection recovery and leaving", () => {
   type Room = { send: (message: object) => boolean; leave: () => void; retry: () => void };
   type Incoming = { type: string; message?: string };
 
-  async function openRoom() {
+  async function openRoom(platform = "ios") {
     const sockets: FakeSocket[] = [];
+    const online = new Set<() => void>();
+    let cleanup: (() => void) | undefined;
     class FakeSocket {
       static CONNECTING = 0;
       static OPEN = 1;
@@ -604,10 +643,10 @@ describe("room connection recovery and leaving", () => {
         useRef: (current: unknown) => ({ current }),
         useState: (value: string) => [value, (next: string) => statuses.push(next)],
         useCallback: (fn: unknown) => fn,
-        useEffect: (fn: () => void) => { fn(); },
+        useEffect: (fn: () => (() => void) | undefined) => { cleanup = fn(); },
         useLayoutEffect: (fn: () => void) => { fn(); },
       },
-      "react-native": { AppState: { addEventListener: () => ({ remove() {} }) } },
+      "react-native": { AppState: { addEventListener: () => ({ remove() {} }) }, Platform: { OS: platform } },
       "./websocket": { getWsUrl: () => "wss://api.example.test/ws", readRoomMessage: JSON.parse },
       "./member-id": { clearRoomIdentity: (code: string) => cleared.push(code) },
       "./recipe-safety": { recipeJoinOptions: async () => ({}) },
@@ -619,6 +658,10 @@ describe("room connection recovery and leaving", () => {
       "./tab-storage": { forgetTabRoom() {} },
     }, {
       WebSocket: FakeSocket,
+      window: {
+        addEventListener: (_: string, fn: () => void) => online.add(fn),
+        removeEventListener: (_: string, fn: () => void) => online.delete(fn),
+      },
       setTimeout: (fn: () => void, delay: number) => timers.push({ fn, delay }),
       clearTimeout() {},
       setInterval: () => 0,
@@ -627,8 +670,41 @@ describe("room connection recovery and leaving", () => {
     const room = hook.useSwipeRoom("ABC123", "u1", "token", () => ({}), (msg: Incoming) => received.push(msg));
     await settle();
     sockets[0].open();
-    return { room, sockets, timers, left, cleared, received, statuses };
+    return {
+      room, sockets, timers, left, cleared, received, statuses, online,
+      comeOnline: () => online.forEach((fn) => fn()), unmount: () => cleanup?.(),
+    };
   }
+
+  it("reconnects a browser tab once when the network returns, and never a room it left", async () => {
+    const { room, sockets, timers, statuses, online, comeOnline, unmount } = await openRoom("web");
+    sockets[0].deliver({ type: "joined" });
+    for (let i = 0; i < 5; i += 1) {
+      sockets[i].drop();
+      timers[i].fn();
+      await settle();
+    }
+    sockets[5].drop();
+    assert.equal(statuses.at(-1), "offline");
+
+    comeOnline();
+    comeOnline();
+    await settle();
+    comeOnline();
+    await settle();
+    assert.equal(sockets.length, 7, "one new connection, however many events arrive");
+    sockets[6].open();
+    sockets[6].deliver({ type: "joined" });
+    assert.equal(statuses.at(-1), "connected");
+
+    room.leave();
+    comeOnline();
+    await settle();
+    assert.equal(sockets.length, 7);
+    unmount();
+    assert.equal(online.size, 0);
+    assert.equal((await openRoom("ios")).online.size, 0, "phones use AppState instead");
+  });
 
   it("leaves over HTTP even when the socket looks healthy, and never over both", async () => {
     const { room, sockets, left, timers } = await openRoom();
@@ -1295,5 +1371,80 @@ describe("fragment invite links (#1 room-code privacy & #2 branded domain)", () 
       intentMod.exports.redirectSystemPath({ path: "https://play.forkit.seanzmc.com/join", initial: true }),
       "/",
     );
+  });
+});
+
+describe("match alerts while the app is open", () => {
+  async function loadPush() {
+    let handle: (n: object) => Promise<Record<string, boolean>>;
+    let bells = 0;
+    const storage = { __esModule: true, default: { getItem: async () => null, setItem: async () => {} } };
+    const native = { Platform: { OS: "android" }, AppState: { currentState: "active" } };
+    const sounds = await loadWithStubs<typeof import("../lib/sounds")>("lib/sounds.ts", {
+      "@react-native-async-storage/async-storage": storage,
+      "react-native": native,
+      "./cue-player": { playClip: async () => { bells += 1; }, prepareClips: async () => {} },
+      "../assets/sounds/swipe_like.wav": 1,
+      "../assets/sounds/swipe_pass.wav": 2,
+      "../assets/sounds/dinner_bell.wav": 3,
+      react: { useSyncExternalStore: () => false },
+    });
+    const push = await loadWithStubs<typeof import("../lib/push")>("lib/push.ts", {
+      "@react-native-async-storage/async-storage": storage,
+      "expo-constants": { __esModule: true, default: {} },
+      "react-native": native,
+      "expo-notifications": {
+        setNotificationHandler: (h: { handleNotification: typeof handle }) => { handle = h.handleNotification; },
+      },
+      "./sounds": sounds,
+    });
+    const mod = { ...push, ...sounds };
+    const alert = async (data: object) => {
+      const result = await handle({ request: { content: { data } } });
+      assert.equal(result.shouldShowBanner, result.shouldShowList);
+      assert.equal(result.shouldSetBadge, false);
+      return [result.shouldShowBanner, result.shouldPlaySound];
+    };
+    return { mod, alert, bells: () => bells };
+  }
+
+  it("shows one audible alert unless the match is already on screen", async () => {
+    const { mod, alert, bells } = await loadPush();
+    const stop = mod.watchLiveRoom("ROOMAA");
+    assert.deepEqual(await alert({ type: "match", code: "ROOMAA" }), [false, false]);
+    assert.equal(bells(), 1, "the live room rings in the app");
+    mod.ringForMatch("ROOMAA");
+    assert.equal(bells(), 1);
+
+    assert.deepEqual(await alert({ type: "match", code: "ROOMBB" }), [true, true]);
+    mod.ringForMatch("ROOMBB");
+    assert.equal(bells(), 1, "the alert already rang for this match");
+
+    // Home, or a room still reconnecting.
+    stop();
+    assert.deepEqual(await alert({ type: "match", code: "ROOMCC" }), [true, true]);
+
+    // The socket brought the result first, then the person went Home.
+    mod.ringForMatch("ROOMDD");
+    mod.markMatchShown("ROOMDD");
+    assert.deepEqual(await alert({ type: "match", code: "ROOMDD" }), [false, false]);
+    assert.equal(bells(), 2);
+  });
+
+  it("keeps the alert silent when sounds are muted and ignores anything else", async () => {
+    const { mod, alert, bells } = await loadPush();
+    mod.setSoundsMuted(true);
+    assert.deepEqual(await alert({ type: "match", code: "ROOMAA" }), [true, false]);
+    assert.deepEqual(await alert({ type: "other", code: "ROOMBB" }), [false, false]);
+    assert.deepEqual(await alert({ type: "match" }), [false, false]);
+    assert.equal(bells(), 0);
+  });
+
+  it("does not let an old room's cleanup hide the new one", async () => {
+    const { mod, alert } = await loadPush();
+    const stopOld = mod.watchLiveRoom("ROOMAA");
+    mod.watchLiveRoom("ROOMBB");
+    stopOld();
+    assert.deepEqual(await alert({ type: "match", code: "ROOMBB" }), [false, false]);
   });
 });

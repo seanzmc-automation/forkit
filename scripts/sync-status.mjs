@@ -42,7 +42,7 @@ export const SERVER_PATHS = [
 // Everything that goes into the website. Keep in sync with
 // WEBSITE_WATCH_PATTERNS in .railway/railway.ts and .github/workflows/verify-website-deploy.yml.
 export const WEBSITE_PATHS = [
-  "website", "server/origin.ts", "lib/food-data.ts", "lib/recipes.ts",
+  "website", "server/origin.ts", "shared/room-code.ts", "lib/food-data.ts", "lib/recipes.ts",
   "assets/sounds", "assets/images/icon.svg",
   "assets/images/icon.png", "assets/images/favicon.png",
   "assets/images/splash-crossed-forks.webp", "assets/images/splash-fork-flight.webp",

@@ -6,7 +6,7 @@ import { Text, useTabletLayout } from "./Reading";
 import { SheetButton, sheetStyles as s } from "./SwipeSheet";
 import Colors from "@/constants/colors";
 import { randomUuid } from "@/lib/member-id";
-import { choicesFor, editedRecipe, MIN_OWN_DECK, mixedDeckSize, recipeDeck, recipeId, removeChoice, saveChoice, type Collection } from "@/lib/recipe-library";
+import { choicesFor, editedRecipe, MIN_OWN_DECK, mixedDeckSize, recipeDeck, recipeId, removeChoice, saveChoice, saveCollection, type Collection } from "@/lib/recipe-library";
 import { emptyDraft, importRecipe, recipeLink, type RecipeDraft } from "@/lib/recipe-import";
 import { useRecipes } from "@/lib/use-recipes";
 import { MAX_CHOICES, recipeCard, selectedRecipes, type PersonalRecipe, type RecipeChoice } from "@/shared/recipe-selection";
@@ -87,6 +87,7 @@ export function MyRecipes({ active, picks, onStart, hasVotes }: {
   const [removing, setRemoving] = useState<RecipeChoice>();
   const [group, setGroup] = useState<Collection | "new">();
   const [title, setTitle] = useState("");
+  const [replacing, setReplacing] = useState(false);
   const [error, setError] = useState("");
   if (!library) return <Text style={failure ? s.error : s.secondary}>{failure || "Opening…"}</Text>;
   const { recipes, collections } = library;
@@ -148,16 +149,24 @@ export function MyRecipes({ active, picks, onStart, hasVotes }: {
   if (group) {
     const others = collections.filter(c => c !== group);
     const name = title.trim();
-    const ids = group !== "new" && !selected.length ? group.ids : selected;
+    const usesPicks = group === "new" || replacing;
+    const ids = usesPicks ? selected : group.ids;
+    const names = choicesFor(recipes, ids).map(entry => entry && recipeCard(entry)?.name).filter(Boolean);
+    const picksDiffer = group !== "new" && !!selected.length &&
+      (selected.length !== group.ids.length || selected.some(id => !group.ids.includes(id)));
     return <>
       <Field label="Collection name" placeholder="Station favorites" value={title} maxLength={60}
         onChangeText={text => { setError(""); setTitle(text); }} />
-      <Text style={s.secondary}>Save {ids.length} {ids.length === 1 ? "recipe" : "recipes"} in this collection. Removing a collection keeps its recipes.</Text>
+      <Text style={s.secondary}>{usesPicks ? "Save" : "Keep"} {ids.length} {ids.length === 1 ? "recipe" : "recipes"} in this collection: {names.join(", ")}.</Text>
+      {picksDiffer && <SheetButton
+        label={replacing ? "Keep its current recipes" : `Replace with tonight’s picks (${selected.length})`}
+        onPress={() => { setError(""); setReplacing(!replacing); }} />}
+      <Text style={s.secondary}>Removing a collection keeps its recipes.</Text>
       {warning}
-      <SheetButton primary label={group === "new" ? "Save collection" : "Update collection"} disabled={!name || !ids.length || (!!selected.length && !chosen)}
+      <SheetButton primary label={group === "new" ? "Save collection" : "Update collection"} disabled={!name || !ids.length || (usesPicks && !chosen)}
         onPress={async () => {
           if (others.some(c => c.name.toLowerCase() === name.toLowerCase())) return setError("That name is taken.");
-          if (await save({ recipes, collections: [{ name, ids }, ...others] })) setGroup(undefined);
+          if (await save(saveCollection(library, { name, ids }, group === "new" ? undefined : group))) setGroup(undefined);
         }} />
       {group !== "new" && <SheetButton label="Remove collection" onPress={async () => {
         if (await save({ recipes, collections: others })) setGroup(undefined);
@@ -199,7 +208,7 @@ export function MyRecipes({ active, picks, onStart, hasVotes }: {
         <Ionicons name="bookmarks-outline" size={22} color={Colors.accentGold} />
         <Text style={[s.label, styles.name]}>{c.name} ({c.ids.length})</Text>
       </Pressable>
-      {control("Edit collection " + c.name, () => { setGroup(c); setTitle(c.name); }, "create-outline")}
+      {control("Edit collection " + c.name, () => { setError(""); setGroup(c); setTitle(c.name); setReplacing(false); }, "create-outline")}
     </View>)}
     {!!recipes.length && <Text style={s.label}>Saved recipes</Text>}
     {recipes.map(entry => {
