@@ -229,15 +229,19 @@ export function isAllowedBrowserOrigin(
 }
 
 /**
- * Checks the WebSocket upgrade `Origin` header: native mobile and CLI clients
- * legitimately omit `Origin`, while browser connections must pass origin checks.
+ * Checks the WebSocket upgrade `Origin` header. React Native sends the address it
+ * connected to as `Origin` on iOS and Android, so a request from this server's own
+ * `host` always passes, whatever the invite address is. CLI clients omit `Origin`.
+ * Other browser origins must be on the allowlist.
  */
 export function isAllowedWebSocketOrigin(
   origin: string | undefined,
   allowedOrigins: ReadonlySet<string>,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
+  host?: string
 ): boolean {
   if (origin === undefined) return true;
+  if (host && (origin === `https://${host}` || (env.NODE_ENV !== "production" && origin === `http://${host}`))) return true;
   return isAllowedBrowserOrigin(origin, allowedOrigins, env);
 }
 

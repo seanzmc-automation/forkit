@@ -57,7 +57,7 @@ export function attachWebSocket(
     path: "/ws",
     maxPayload: MAX_WS_PAYLOAD_BYTES,
     verifyClient: (info, done) => {
-      if (!isAllowedWebSocketOrigin(info.origin, allowedOrigins, env)) {
+      if (!isAllowedWebSocketOrigin(info.origin, allowedOrigins, env, info.req.headers.host)) {
         done(false, 403, "Forbidden origin");
         return;
       }

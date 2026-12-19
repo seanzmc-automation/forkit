@@ -1023,135 +1023,135 @@ export function SwipeScreen({
         {!panel && guide}
       </View>
       </SwipeTextLimit>
-      {panel && (
-          <SwipeSheet title={titles[panel]} onClose={tour ? closeTutorial : () => open(null)} overlay={guide}>
-            {!!notice && (
-              <Text accessibilityLiveRegion="polite" style={sheetStyles.error}>
-                {notice}
-              </Text>
-            )}
-            {panel === "recipes" && !deck.shared && (
-              <MyRecipes active={deck.shortlist ? deck.dishes : []} hasVotes={!!count}
-                onStart={dishes => switchDeck(dishes ? { ...cookDeck(), dishes, shortlist: true } : cookDeck())} />
-            )}
-            {panel === "friends" && !tour && deck.shared && deck.code && (
-              <RecipeSafety key={deck.code} code={deck.code} dishes={deck.dishes} onBlock={leaveBlockedRoom} />
-            )}
-            {panel === "friends" && (
-              <SessionPanel
-                canInvite={!resumeDine}
-                session={deck.session ?? null}
-                expected={expected}
-                shared={deck.shared}
-                connected={tour ? true : connected}
-                userId={userId}
-                total={cards.length}
-                count={count}
-                busy={!tour && (busy || loadingRound || (!!liveDeck.code && !userId))}
-                tourTarget={tour?.step === "invite" ? target : undefined}
-                onRerollAlias={() => {
-                  if (!tour) rerollAlias();
-                }}
-                onSetSize={(count) => !tour && (deck.code
-                  ? send({ type: "set_group_size", expectedCount: count, round: deck.round })
-                  : dispatchRoom({ type: "plan_group", count }).changed)}
-                personalNames={!tour && !deck.shared ? deck.dishes.filter(d => d.notes).map(d => d.name) : []}
-                onInvite={(consent) => {
-                  if (tour) closeTutorial();
-                  else void invite(consent);
-                }}
-                onJoin={join}
-                onLeave={leaveGroup}
-                onHistory={() => open("history")}
-                onClose={() => open(null)}
-              />
-            )}
-            {panel === "settings" && (
-              <DineOptions
-                settings={settings}
-                busy={busy}
-                hasVotes={!!count}
-                canRefresh={canRefresh}
-                noLocation={noLocation}
-                onApply={applySettings}
-              />
-            )}
-            {(panel === "round" || panel === "switch") && (
+      <SwipeSheet open={!!panel} title={panel ? titles[panel] : ""} onClose={tour ? closeTutorial : () => open(null)} overlay={guide}>
+        {!!notice && (
+          <Text accessibilityLiveRegion="polite" style={sheetStyles.error}>
+            {notice}
+          </Text>
+        )}
+        {panel === "recipes" && !deck.shared && (
+          <MyRecipes active={deck.shortlist ? deck.dishes : []} picks={deck.picks ?? []} hasVotes={!!count}
+            onStart={(dishes, picks) => switchDeck(dishes ? { ...cookDeck(), dishes, picks, shortlist: true } : cookDeck())} />
+        )}
+        {panel === "friends" && !tour && deck.shared && deck.code && (
+          <RecipeSafety key={deck.code} code={deck.code} dishes={deck.dishes} onBlock={leaveBlockedRoom} />
+        )}
+        {panel === "friends" && (
+          <SessionPanel
+            canInvite={!resumeDine}
+            session={deck.session ?? null}
+            expected={expected}
+            shared={deck.shared}
+            connected={tour ? true : connected}
+            offline={room.status === "offline"}
+            onRetry={room.retry}
+            userId={userId}
+            total={cards.length}
+            count={count}
+            busy={!tour && (busy || loadingRound || (!!liveDeck.code && !userId))}
+            tourTarget={tour?.step === "invite" ? target : undefined}
+            onRerollAlias={() => {
+              if (!tour) rerollAlias();
+            }}
+            onSetSize={(count) => !tour && (deck.code
+              ? send({ type: "set_group_size", expectedCount: count, round: deck.round })
+              : dispatchRoom({ type: "plan_group", count }).changed)}
+            personalNames={!tour && !deck.shared ? deck.dishes.filter(d => d.notes).map(d => d.name) : []}
+            onInvite={(consent) => {
+              if (tour) closeTutorial();
+              else void invite(consent);
+            }}
+            onJoin={join}
+            onLeave={leaveGroup}
+            onHistory={() => open("history")}
+            onClose={() => open(null)}
+          />
+        )}
+        {panel === "settings" && (
+          <DineOptions
+            settings={settings}
+            busy={busy}
+            hasVotes={!!count}
+            canRefresh={canRefresh}
+            noLocation={noLocation}
+            onApply={applySettings}
+          />
+        )}
+        {(panel === "round" || panel === "switch") && (
+          <>
+            {panel === "switch" ? (
               <>
-                {panel === "switch" ? (
-                  <>
-                    <Text style={sheetStyles.label}>Your friends stay in this {cook ? "Cook In" : "Dine Out"} room.</Text>
-                    <Text style={s.switchCopy}>
-                      To switch together, leave the group, choose <Text style={sheetStyles.label}>{otherMode}</Text>,{" "}
-                      then invite everyone to a <Text style={sheetStyles.label}>new room</Text>.
-                    </Text>
-                  </>
-                ) : (
-                  <>
-                    <Text style={sheetStyles.label}>
-                      Dine Out · {mealLabel} · {radiusLabel} · {byDish ? "By dish" : "By place"}
-                    </Text>
-                    <Text style={sheetStyles.secondary}>
-                      Everyone in your group swipes on this deck. Leave the group to choose a different one.
-                    </Text>
-                  </>
-                )}
-                <SheetButton ref={tour?.step === "round" ? target : undefined} label="Keep swiping" primary={panel === "switch"} onPress={() => {
-                  if (tour) advanceTour("friends");
-                  open(null);
-                }} />
-                <SheetButton label="Leave group" onPress={leaveGroup} disabled={!!tour} />
+                <Text style={sheetStyles.label}>Your friends stay in this {cook ? "Cook In" : "Dine Out"} room.</Text>
+                <Text style={s.switchCopy}>
+                  To switch together, leave the group, choose <Text style={sheetStyles.label}>{otherMode}</Text>,{" "}
+                  then invite everyone to a <Text style={sheetStyles.label}>new room</Text>.
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={sheetStyles.label}>
+                  Dine Out · {mealLabel} · {radiusLabel} · {byDish ? "By dish" : "By place"}
+                </Text>
+                <Text style={sheetStyles.secondary}>
+                  Everyone in your group swipes on this deck. Leave the group to choose a different one.
+                </Text>
               </>
             )}
-            {panel === "likes" &&
-              likes.map(({ dish: liked }) => (
-                <View key={liked.id}>
-                  <SheetButton label={liked.mode === "cook-in" ? liked.name :
-                    [liked.name, liked.restaurant, liked.address].filter(Boolean).join(" · ")} onPress={() => viewDetails(liked)} />
-                  <GroundedSource dish={liked} />
-                  <PlacesAttribution dish={liked} photoShown={false} />
-                </View>
-              ))}
-            {panel === "history" && <SwipeReview swipes={deck.history} />}
-            {panel === "detail" &&
-              detail &&
-              (detail.mode === "cook-in" ? (
-                <>
-                  <RecipeDetails dish={detail} />
-                  {!tour && deck.shared && deck.code && detail.notes && (
-                    <RecipeSafety key={detail.id} code={deck.code} dishes={[detail]} onBlock={leaveBlockedRoom} />
-                  )}
-                  {fontScale > 1.4 && !detail.notes && <>
-                    <Text style={sheetStyles.label}>{[detail.cuisine, detail.cookTime, detail.difficulty, detail.price && "~" + detail.price + "/serving"].filter(Boolean).join(" · ")}</Text>
-                    <Text style={sheetStyles.secondary}>{detail.description}</Text>
-                  </>}
-                </>
+            <SheetButton ref={tour?.step === "round" ? target : undefined} label="Keep swiping" primary={panel === "switch"} onPress={() => {
+              if (tour) advanceTour("friends");
+              open(null);
+            }} />
+            <SheetButton label="Leave group" onPress={leaveGroup} disabled={!!tour} />
+          </>
+        )}
+        {panel === "likes" &&
+          likes.map(({ dish: liked }) => (
+            <View key={liked.id}>
+              <SheetButton label={liked.mode === "cook-in" ? liked.name :
+                [liked.name, liked.restaurant, liked.address].filter(Boolean).join(" · ")} onPress={() => viewDetails(liked)} />
+              <GroundedSource dish={liked} />
+              <PlacesAttribution dish={liked} photoShown={false} />
+            </View>
+          ))}
+        {panel === "history" && <SwipeReview swipes={deck.history} />}
+        {panel === "detail" &&
+          detail &&
+          (detail.mode === "cook-in" ? (
+            <>
+              <RecipeDetails dish={detail} />
+              {!tour && deck.shared && deck.code && detail.notes && (
+                <RecipeSafety key={detail.id} code={deck.code} dishes={[detail]} onBlock={leaveBlockedRoom} />
+              )}
+              {fontScale > 1.4 && !detail.notes && <>
+                <Text style={sheetStyles.label}>{[detail.cuisine, detail.cookTime, detail.difficulty, detail.price && "~" + detail.price + "/serving"].filter(Boolean).join(" · ")}</Text>
+                <Text style={sheetStyles.secondary}>{detail.description}</Text>
+              </>}
+            </>
+          ) : (
+            <>
+              <Text style={sheetStyles.label}>{detail.restaurant}</Text>
+              <SuggestedDishLabel dish={detail} photoShown={false} />
+              {!!detail.description && <Text style={sheetStyles.secondary}>{detail.description}</Text>}
+              <GroundedSource dish={detail} />
+              {!!detail.address && <Text style={sheetStyles.secondary}>{detail.address}</Text>}
+              <PlacesAttribution dish={detail} photoShown={false} />
+              {deck.session?.sample ? (
+                <SampleRoomNotice reason={deck.session.sample} isHost={deck.session.hostId === userId} />
               ) : (
-                <>
-                  <Text style={sheetStyles.label}>{detail.restaurant}</Text>
-                  <SuggestedDishLabel dish={detail} photoShown={false} />
-                  {!!detail.description && <Text style={sheetStyles.secondary}>{detail.description}</Text>}
-                  <GroundedSource dish={detail} />
-                  {!!detail.address && <Text style={sheetStyles.secondary}>{detail.address}</Text>}
-                  <PlacesAttribution dish={detail} photoShown={false} />
-                  {deck.session?.sample ? (
-                    <SampleRoomNotice reason={deck.session.sample} isHost={deck.session.hostId === userId} />
-                  ) : (
-                    <MatchActions dish={detail} />
-                  )}
-                </>
-              ))}
-            {panel === "sample" && (
-              <>
-                <SampleRoomNotice
-                  reason={deck.session?.sample}
-                  isHost={!deck.shared || deck.session?.hostId === userId}
-                />
-                {!deck.shared && <SheetButton label="Nearby settings" onPress={() => open("settings")} />}
-              </>
-            )}
-          </SwipeSheet>
-      )}
+                <MatchActions dish={detail} />
+              )}
+            </>
+          ))}
+        {panel === "sample" && (
+          <>
+            <SampleRoomNotice
+              reason={deck.session?.sample}
+              isHost={!deck.shared || deck.session?.hostId === userId}
+            />
+            {!deck.shared && <SheetButton label="Nearby settings" onPress={() => open("settings")} />}
+          </>
+        )}
+      </SwipeSheet>
     </SafeAreaView>
   );
 }

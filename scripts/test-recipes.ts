@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { emptyDraft, importRecipe, recipeLink, recipePreview } from "../lib/recipe-import";
-import { choicesFor, editedRecipe, readLibrary, removeChoice, saveChoice } from "../lib/recipe-library";
+import { choicesFor, editedRecipe, MIN_OWN_DECK, mixedDeckSize, readLibrary, recipeDeck, removeChoice, saveChoice } from "../lib/recipe-library";
 import { ingredientText, recipeFor, recipeLine, shoppingListText } from "../lib/recipes";
-import { recipeCard, selectedRecipes } from "../shared/recipe-selection";
+import { MAX_CHOICES, recipeCard, selectedRecipes } from "../shared/recipe-selection";
 import { RECIPES, shuffleRecipes } from "../lib/food-data";
 
 const id = "my_" + "a".repeat(32);
@@ -116,4 +116,28 @@ test("A private shopping list preserves original units and flags ambiguous lines
   }
   assert.match(shoppingListText("Chili", recipe, 4, 2), /3 cups beans\n• Check original amount · 2–3 peppers\n• 2 tsp salt/);
   assert.equal(ingredientText("{2} tsp salt", 3), "2 tbsp salt");
+});
+
+test("My Recipes picks join the ForkIt deck and never make a tiny deck on their own", () => {
+  const own = (n: number) => recipeCard({
+    id: "my_" + n.toString(16).padStart(32, "0"), name: "Station chili " + n, notes: { ingredients: [], steps: [] },
+  })!;
+  const one = [own(1)];
+  assert.equal(recipeDeck(one, false), undefined);
+  const mixed = recipeDeck(one, true)!;
+  assert.equal(mixed.length, RECIPES.length + 1);
+  assert.equal(mixed.length, mixedDeckSize(one));
+  assert.equal(new Set(mixed.map(d => d.id)).size, mixed.length);
+  assert.ok(mixed.some(d => d.id === one[0].id) && RECIPES.every(d => mixed.some(card => card.id === d.id)));
+  // A saved ForkIt favorite is already in the deck, so it is not dealt twice.
+  assert.equal(recipeDeck([...one, RECIPES[0]], true)!.length, RECIPES.length + 1);
+  const picks = Array.from({ length: MIN_OWN_DECK }, (_, n) => own(n));
+  assert.deepEqual(recipeDeck(picks, false)!.map(d => d.id), picks.map(d => d.id));
+  assert.equal(recipeDeck(picks.slice(1), false), undefined);
+  // Every pick stays when the deck reaches the server's limit.
+  const many = Array.from({ length: 14 }, (_, n) => own(n));
+  const full = recipeDeck(many, true)!;
+  assert.equal(full.length, MAX_CHOICES);
+  assert.equal(full.length, mixedDeckSize(many));
+  assert.ok(many.every(d => full.some(card => card.id === d.id)));
 });

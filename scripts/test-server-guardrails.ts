@@ -4,8 +4,10 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { IncomingMessage } from "node:http";
+import { createServer, type IncomingMessage } from "node:http";
+import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
+import WebSocket from "ws";
 import {
   acquirePlacesSlot,
   clientIpFromIncoming,
@@ -47,6 +49,7 @@ import {
   STAGING_HOST,
   websiteRedirect,
 } from "../server/origin";
+import { attachWebSocket } from "../server/ws";
 import { sanitizePlaceAttributions, suggestedDishesFor } from "../server/places";
 import { CUISINE_DISHES } from "../server/cuisine-dishes";
 import type { Dish } from "../lib/food-data";
@@ -724,13 +727,36 @@ describe("CORS and WebSocket origin policy (#20)", () => {
     assert.equal(isAllowedBrowserOrigin("https://forkit.example.com", allowed, { NODE_ENV: "production" }), true);
     assert.equal(isAllowedBrowserOrigin("https://evil.example", allowed, { NODE_ENV: "production" }), false);
 
-    // Native apps omit Origin; browser empty/null/disallowed origins are rejected.
+    // CLI clients omit Origin; browser empty/null/disallowed origins are rejected.
     assert.equal(isAllowedWebSocketOrigin(undefined, allowed, { NODE_ENV: "production" }), true);
     assert.equal(isAllowedWebSocketOrigin("", allowed, { NODE_ENV: "production" }), false);
     assert.equal(isAllowedWebSocketOrigin("null", allowed, { NODE_ENV: "production" }), false);
     assert.equal(isAllowedWebSocketOrigin("http://localhost:8081", allowed, { NODE_ENV: "production" }), false);
     assert.equal(isAllowedWebSocketOrigin("http://localhost:8081", allowed, { NODE_ENV: "development" }), true);
     assert.equal(isAllowedWebSocketOrigin("https://web.example.com", allowed, { NODE_ENV: "production" }), true);
+  });
+
+  it("accepts the phone apps on the API host when invites use another address", async () => {
+    // React Native sends the address it connected to as Origin.
+    const env = { NODE_ENV: "production", PUBLIC_BASE_URL: "https://" + PRODUCTION_BROWSER_HOST };
+    const server = createServer();
+    const wss = attachWebSocket(server, { env, publicOrigin: resolvePublicOrigin(env, 5000) });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    const connect = (origin: string) => new Promise<boolean>((resolve) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers: { host: DEFAULT_PRODUCTION_HOST, origin } });
+      ws.on("open", () => { ws.close(); resolve(true); });
+      ws.on("error", () => resolve(false));
+    });
+    try {
+      assert.equal(await connect("https://" + DEFAULT_PRODUCTION_HOST), true);
+      assert.equal(await connect("https://" + PRODUCTION_BROWSER_HOST), true);
+      assert.equal(await connect("http://" + DEFAULT_PRODUCTION_HOST), false);
+      assert.equal(await connect("https://evil.example"), false);
+    } finally {
+      wss.close();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });
 

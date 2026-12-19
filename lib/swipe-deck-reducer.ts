@@ -16,6 +16,8 @@ export type DeckState = {
   inviteOrigin?: string;
   shared: boolean;
   shortlist?: boolean;
+  // Recipes picked in My Recipes. The deck may also hold ForkIt recipes.
+  picks?: string[];
   plannedCount?: number;
   round: number;
   session?: SessionState;

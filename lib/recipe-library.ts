@@ -1,5 +1,6 @@
+import { RECIPES, shuffleRecipes, type Dish } from "./food-data";
 import {
-  isPersonalRecipe, recipeCard, MAX_CHOICES, MAX_RECIPE_NAME,
+  choiceFor, isPersonalRecipe, recipeCard, selectedRecipes, MAX_CHOICES, MAX_RECIPE_NAME,
   type PersonalRecipe, type RecipeChoice,
 } from "../shared/recipe-selection";
 import type { RecipeDraft } from "./recipe-import";
@@ -47,6 +48,25 @@ export function removeChoice(library: Library, id: string): Library {
 
 export function choicesFor(recipes: RecipeChoice[], ids: string[]) {
   return ids.map(id => recipes.find(item => recipeId(item) === id));
+}
+
+// Fewer cards than this leaves a group nothing to choose between.
+export const MIN_OWN_DECK = 5;
+
+/** How many cards a deck of these picks plus ForkIt recipes holds. */
+export function mixedDeckSize(picks: Dish[]) {
+  return Math.min(MAX_CHOICES, RECIPES.length + picks.filter(dish => dish.notes).length);
+}
+
+/** The picks alone, or shuffled in with ForkIt recipes. Undefined if too few or too long to share. */
+export function recipeDeck(picks: Dish[], mix: boolean): Dish[] | undefined {
+  let dishes = picks;
+  if (mix) {
+    const others = RECIPES.filter(dish => !picks.some(pick => pick.id === dish.id));
+    dishes = shuffleRecipes([...picks, ...shuffleRecipes(others).slice(0, MAX_CHOICES - picks.length)]);
+  }
+  if (dishes.length < MIN_OWN_DECK) return;
+  return selectedRecipes(dishes.map(choiceFor), true);
 }
 
 export function editedRecipe(id: string, draft: RecipeDraft): PersonalRecipe | string {

@@ -16,6 +16,8 @@ export function SessionPanel({
   canInvite,
   shared,
   connected,
+  offline,
+  onRetry,
   userId,
   total,
   count,
@@ -35,6 +37,8 @@ export function SessionPanel({
   canInvite: boolean;
   shared: boolean;
   connected: boolean;
+  offline: boolean;
+  onRetry: () => void;
   userId: string;
   total: number;
   count: number;
@@ -90,6 +94,12 @@ export function SessionPanel({
           </Text>
         </>
       )}
+      {shared && !connected && <>
+        <Text accessibilityLiveRegion="polite" style={offline ? s.error : s.secondary}>
+          {offline ? "Can’t reach your room. Your swipes are safe here." : "Connecting to your room…"}
+        </Text>
+        {offline && <SheetButton label="Try again" primary onPress={onRetry} />}
+      </>}
       {canInvite ? <SheetButton
         ref={tourTarget}
         cue

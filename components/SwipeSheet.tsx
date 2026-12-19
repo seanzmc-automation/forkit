@@ -1,19 +1,29 @@
-import React, { useState, type ReactNode } from "react";
+import React, { memo, useEffect, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text, useTabletLayout } from "@/components/Reading";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { CuePressable } from "./ModeSwitch";
 import Colors from "@/constants/colors";
 
 const SheetOverlay = Platform.OS === "android" ? KeyboardAvoidingView : View;
 
+// Keep the last menu on screen while it slides away. Its state is already
+// cleared or has moved on by then.
+const SheetContent = memo(function SheetContent({ children }: { open: boolean; children: ReactNode }) {
+  return children;
+}, (_, next) => !next.open);
+
 export function SwipeSheet({
+  open,
   title,
   onClose,
   children,
   overlay,
 }: {
+  open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
@@ -29,22 +39,46 @@ export function SwipeSheet({
   const resizedBy = Platform.OS === "android" ? Math.max(0, height - dialogHeight) : 0;
   const bottom = Math.max(0, insets.bottom - resizedBy);
   const availableHeight = Math.max(0, height - insets.top - insets.bottom - heading - 8);
+  const [mounted, setMounted] = useState(open);
+  const [settled, setSettled] = useState(false);
+  if (open && !mounted) setMounted(true);
+  if (!open && settled) setSettled(false);
+  // The background only fades. The menu alone moves.
+  const shown = useSharedValue(0);
+  const travel = useSharedValue(height);
+  useEffect(() => {
+    if (!mounted) return;
+    const finish = () => open ? setSettled(true) : setMounted(false);
+    shown.set(withTiming(open ? 1 : 0, {
+      duration: open ? 280 : 200, easing: open ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
+    }, done => {
+      if (done) scheduleOnRN(finish);
+    }));
+  }, [open, mounted, shown]);
+  const backdrop = useAnimatedStyle(() => ({ opacity: shown.get() }));
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - shown.get()) * travel.get() }] }));
+  if (!mounted) return null;
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType="none" onRequestClose={onClose}>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.backdrop, backdrop]} />
       <SheetOverlay
         behavior={Platform.OS === "android" ? "padding" : undefined}
         style={[s.overlay, Platform.OS === "android" && { paddingTop: insets.top }]}
         onLayout={Platform.OS === "android" ? event => setDialogHeight(event.nativeEvent.layout.height) : undefined}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
-        <View
+        <Animated.View
+          onLayout={event => travel.set(event.nativeEvent.layout.height)}
+          pointerEvents={open ? "auto" : "none"}
           style={[
             s.sheet,
             tablet && s.tabletSheet,
             { paddingBottom: bottom, paddingLeft: 18 + insets.left, paddingRight: 18 + insets.right },
+            slide,
           ]}
           accessibilityViewIsModal
         >
+          <SheetContent open={open}>
           <View style={s.header} onLayout={event => setHeading(event.nativeEvent.layout.height)}>
             <Text style={s.title} accessibilityRole="header" maxFontSizeMultiplier={2} numberOfLines={3}>
               {title}
@@ -61,8 +95,10 @@ export function SwipeSheet({
           >
             {children}
           </ScrollView>
-        </View>
-        {overlay}
+          </SheetContent>
+        </Animated.View>
+        {/* The tour measures its target, so wait until the menu stops moving. */}
+        {settled && overlay}
       </SheetOverlay>
     </Modal>
   );
@@ -114,7 +150,8 @@ export const sheetStyles = StyleSheet.create({
   link: { color: Colors.accent, fontSize: 14, fontFamily: "Poppins_500Medium" },
 });
 const s = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.48)", justifyContent: "flex-end" },
+  backdrop: { backgroundColor: "rgba(0,0,0,0.48)" },
+  overlay: { flex: 1, justifyContent: "flex-end" },
   tabletSheet: { width: "100%", maxWidth: 760, alignSelf: "center" },
   tabletButton: { minHeight: 56 },
   sheet: { backgroundColor: Colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, flexShrink: 1 },
