@@ -20,7 +20,7 @@ import {
   getSessionState,
   isValidReconnectToken,
   leaveSession,
-  reconnectTokensMatch,
+  ownsSeat,
   rememberPlaces,
   sessions,
   type Session,
@@ -304,14 +304,23 @@ export async function registerRoutes(
   function handleSessionLeave(req: Request, res: Response, rawCode: unknown, rejectMalformed: boolean) {
     res.set("Cache-Control", "no-store");
     const clientIp = clientIpFromIncoming(req);
+    const body = req.body && typeof req.body === "object" ? req.body : {};
+    const { userId, reconnectToken } = body as { userId?: unknown; reconnectToken?: unknown };
+    const code = normalizeRoomCode(rawCode);
+    const session = code ? sessions.get(code) : undefined;
+
+    // Someone else's failed lookups on a shared network must not keep a
+    // member in the room. Their own credential proves this is not a guess.
+    if (session && typeof userId === "string" && ownsSeat(session, userId, reconnectToken)) {
+      leaveSession(session, userId);
+      return res.json({ ok: true });
+    }
     if (!failedLookupLimiter.canAllow(clientIp)) {
       return res
         .status(429)
         .json({ error: "Too many failed room lookups. Please wait a moment and try again." });
     }
 
-    const body = req.body && typeof req.body === "object" ? req.body : {};
-    const { userId, reconnectToken } = body as { userId?: unknown; reconnectToken?: unknown };
     if (
       typeof userId !== "string" ||
       userId.length === 0 ||
@@ -321,28 +330,16 @@ export async function registerRoutes(
       return res.status(400).json({ error: "Invalid leave credentials" });
     }
 
-    const code = normalizeRoomCode(rawCode);
     if (!code) {
       if (!rejectMalformed) failedLookupLimiter.record(clientIp);
       return res
         .status(rejectMalformed ? 400 : 404)
         .json({ error: rejectMalformed ? "Invalid room code" : "Session not found" });
     }
-    const session = sessions.get(code);
-    if (!session) {
-      failedLookupLimiter.record(clientIp);
-      return res.status(404).json({ error: "Session not found" });
-    }
-
-    const expected =
-      session.members.get(userId)?.reconnectToken ?? session.memberTokens.get(userId)?.token;
-    if (!expected || !reconnectTokensMatch(expected, reconnectToken)) {
-      failedLookupLimiter.record(clientIp);
-      return res.status(403).json({ error: "Unable to verify member" });
-    }
-
-    leaveSession(session, userId);
-    return res.json({ ok: true });
+    failedLookupLimiter.record(clientIp);
+    return session
+      ? res.status(403).json({ error: "Unable to verify member" })
+      : res.status(404).json({ error: "Session not found" });
   }
 
   app.post("/api/sessions/lookup", (req, res) => {

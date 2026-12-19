@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import WebSocket from "ws";
 import { DISHES } from "../lib/food-data";
-import { matchPushTarget, sendMatchPush } from "../server/push";
+import { countPushTickets, matchPushTarget, sendMatchPush } from "../server/push";
 import { registerRoutes } from "../server/routes";
 import { removeMember, sessions } from "../server/sessions";
 
@@ -42,6 +42,57 @@ async function checkMatchPush() {
   } finally {
     globalThis.fetch = originalFetch;
   }
+}
+
+async function checkPushTickets() {
+  const ok = { status: "ok", id: "ticket" };
+  const rejected = { status: "error", message: "ExpoPushToken[secretphone1] is gone", details: { error: "DeviceNotRegistered" } };
+  const counts = (result: unknown) => {
+    const { accepted, rejected, unknown, extra } = countPushTickets(result, 2);
+    return [accepted, rejected, unknown, extra];
+  };
+  assert.deepEqual(counts({ data: [ok, ok] }), [2, 0, 0, 0]);
+  assert.deepEqual(counts({ data: [ok, rejected] }), [1, 1, 0, 0]);
+  assert.deepEqual(counts({ data: [ok] }), [1, 0, 1, 0]);
+  assert.deepEqual(counts({ data: [ok, ok, ok] }), [2, 0, 0, 1]);
+  assert.deepEqual(counts({ data: [null, { status: "maybe" }] }), [0, 0, 2, 0]);
+  for (const result of [null, undefined, "text", [], {}, { data: null }, { data: ok }, { data: "ok" }, { errors: [null] }])
+    assert.deepEqual(counts(result), [0, 0, 2, 0]);
+
+  const originalFetch = globalThis.fetch;
+  const originalWarn = console.warn;
+  const targets = ["secretphone1", "secretphone2"].map((id) => matchPushTarget(`ExpoPushToken[${id}]`, "default")!);
+  let sends = 0;
+  const logged = async (reply: () => Response) => {
+    const lines: string[] = [];
+    sends = 0;
+    globalThis.fetch = async () => { sends += 1; return reply(); };
+    console.warn = (...args: unknown[]) => { lines.push(args.map(String).join(" ")); };
+    try {
+      await sendMatchPush(targets, "SECRET", DISHES[0]);
+    } finally {
+      globalThis.fetch = originalFetch;
+      console.warn = originalWarn;
+    }
+    assert.equal(sends, 1, "a match push is never sent twice");
+    assert.doesNotMatch(lines.join(), /secretphone|SECRET|is gone/);
+    return lines;
+  };
+  assert.deepEqual(await logged(() => Response.json({ data: [ok, ok] })), []);
+  assert.deepEqual(await logged(() => Response.json({ data: [ok, rejected] })),
+    ["Match push: HTTP 200, 2 sent, 1 accepted, 1 rejected, 0 unknown (DeviceNotRegistered)"]);
+  assert.deepEqual(await logged(() => Response.json({ data: [ok] })),
+    ["Match push: HTTP 200, 2 sent, 1 accepted, 0 rejected, 1 unknown"]);
+  assert.deepEqual(await logged(() => Response.json({ data: [ok, ok, ok] })),
+    ["Match push: HTTP 200, 2 sent, 2 accepted, 0 rejected, 0 unknown, 1 extra tickets"]);
+  assert.deepEqual(await logged(() => new Response("<html>")),
+    ["Match push: HTTP 200, 2 sent, 0 accepted, 0 rejected, 2 unknown"]);
+  assert.deepEqual(await logged(() => Response.json({ errors: [{ code: "TOO_MANY_REQUESTS", message: "ExpoPushToken[secretphone1]" }] }, { status: 429 })),
+    ["Match push: HTTP 429, 2 sent, 0 accepted, 0 rejected, 2 unknown (TOO_MANY_REQUESTS)"]);
+  assert.deepEqual(await logged(() => Response.json({ data: [ok, { status: "error", details: { error: "ExpoPushToken[secretphone2]" } }] })),
+    ["Match push: HTTP 200, 2 sent, 1 accepted, 1 rejected, 0 unknown (unknown)"]);
+  assert.deepEqual(await logged(() => { throw new DOMException("ExpoPushToken[secretphone1]", "TimeoutError"); }),
+    ["Match push: no reply, 2 unknown (TimeoutError)"]);
 }
 
 async function checkLeaveAndAwayRecipients() {
@@ -312,6 +363,7 @@ async function checkLeaveAndAwayRecipients() {
 
 void Promise.resolve()
   .then(checkMatchPush)
+  .then(checkPushTickets)
   .then(checkLeaveAndAwayRecipients)
   .then(() => {
     console.log("Mixed-version match notification sounds and leave/away push recipients passed.");

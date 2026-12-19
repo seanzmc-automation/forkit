@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import type { Server } from "node:http";
+import { request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import { after, before, beforeEach, describe, it, mock } from "node:test";
 import express from "express";
 import type { Dish } from "../lib/food-data";
 import { reviewSignInLimiter } from "../server/limits";
+import { DEFAULT_PRODUCTION_HOST, PRODUCTION_BROWSER_HOST, STAGING_HOST } from "../server/origin";
 import { publisherKey, RecipeModeration } from "../server/recipe-moderation";
 import { registerRecipeReview, REVIEW_SESSION_MS } from "../server/recipe-review";
 
@@ -76,6 +77,29 @@ describe("private recipe review page", () => {
       assert.doesNotMatch(JSON.stringify(errors.mock.calls.map((c) => c.arguments)), new RegExp(PASSWORD));
     } finally {
       errors.mock.restore();
+    }
+  });
+
+  it("answers only on the server's own address in production, not the voting address", async () => {
+    const { s, url } = await listen({ RECIPE_REVIEW_PASSWORD_SHA256: hash, NODE_ENV: "production" }, store);
+    const status = (host: string, method: string) =>
+      new Promise((resolve, reject) => {
+        request(url, { method, headers: { host, "sec-fetch-site": "same-origin" } }, (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        }).on("error", reject).end();
+      });
+    try {
+      for (const host of [DEFAULT_PRODUCTION_HOST, STAGING_HOST, DEFAULT_PRODUCTION_HOST.toUpperCase() + ":443"]) {
+        assert.equal(await status(host, "GET"), 200, host);
+        assert.equal(await status(host, "POST"), 403, host);
+      }
+      for (const host of [PRODUCTION_BROWSER_HOST, "forkit.seanzmc.com", "localhost", `${DEFAULT_PRODUCTION_HOST}.evil.example`]) {
+        assert.equal(await status(host, "GET"), 404, host);
+        assert.equal(await status(host, "POST"), 404, host);
+      }
+    } finally {
+      s.close();
     }
   });
 

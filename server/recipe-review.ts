@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import type { Express, Request, Response } from "express";
+import type { Express, NextFunction, Request, Response } from "express";
 import { clientIpFromIncoming, reviewSignInLimiter } from "./limits";
-import { escapeHtml } from "./origin";
+import { escapeHtml, isReviewHost } from "./origin";
 import { REPORT_TTL, type RecipeModeration, type RecipeReport } from "./recipe-moderation";
 
 // Private page for reviewing reported recipes. Runs no scripts, keeps report and
@@ -136,12 +136,16 @@ export function registerRecipeReview(
   const isSignedIn = (req: Request) => (signedIn.get(sessionKey(req)) ?? 0) > Date.now();
   const cookie = { httpOnly: true, secure: true, sameSite: "strict", path: "/" } as const;
 
-  app.get("/review", (req: Request, res: Response) => {
+  // Elsewhere the page does not exist: fall through to the usual 404.
+  const reviewHostOnly = (req: Request, _res: Response, next: NextFunction) =>
+    isReviewHost(req.header("host"), env) ? next() : next("route");
+
+  app.get("/review", reviewHostOnly, (req: Request, res: Response) => {
     res.set(HEADERS);
     res.type("html").send(isSignedIn(req) ? queuePage(store, req.query.done) : signInPage());
   });
 
-  app.post("/review", (req: Request, res: Response) => {
+  app.post("/review", reviewHostOnly, (req: Request, res: Response) => {
     res.set(HEADERS);
     // Only this page's own forms may act. Other ForkIt subdomains count as
     // same-site, which SameSite cookies alone would let through.

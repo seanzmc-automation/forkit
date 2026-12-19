@@ -17,7 +17,7 @@ Open [the review page](https://forkit-server-production.up.railway.app/review) o
 - **Suspend author** disables that publisher’s personal sharing and deletes their reports. Existing personal votes from that publisher close at the next minute sweep. Other votes remain available. A ban applies to the installation. It cannot identify a person who installs on another device.
 - **Restore sharing** reverses a suspension. Use the support inbox for appeals. Record the suspension number with the decision, outside public channels, without copying recipe text.
 
-Use this Railway address, not `play.forkit.seanzmc.com`. The browser voting app runs only on the latter, so the two stay on separate origins.
+Use this Railway address. In production the page returns 404 on every other host, including `play.forkit.seanzmc.com`, so a fault in the browser voting app cannot reach it. The allowed addresses are the production and staging Railway hosts in [server/origin.ts](../server/origin.ts) (`isReviewHost`). No variable sets them. If either host changes, update them there first or use the [command-line fallback](#command-line-fallback).
 
 ### Set the password
 

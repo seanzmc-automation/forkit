@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { describe, it } from "node:test";
 import type { Dish } from "../lib/food-data";
 import {
@@ -723,9 +722,7 @@ it("treats throttling as a pause, not a lost room", () => {
     mode: "dine-out", code: "ABC123", shared: true, round: 1, dishIndex: 0, session,
     dishes: [p1d1, p2d1], history: [{ dish: p1d1, vote: "like" }],
   });
-  const server = fs.readFileSync("server/ws.ts", "utf8");
-  for (const message of [throttled, "Too many messages"])
-    assert.ok(server.includes(JSON.stringify(message)), "the server still sends this exact text");
+  // The server closes the socket for these now. An older server still sends them.
   const error = (message: string) =>
     reduceSwipeRoom(before, { type: "ws_message", message: { type: "error", message } });
 

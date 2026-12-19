@@ -29,6 +29,7 @@ import {
   getSessionState,
   isValidReconnectToken,
   leaveSession,
+  ownsSeat,
   passHostIfAway,
   reconnectTokensMatch,
   rememberMemberToken,
@@ -102,9 +103,16 @@ export function attachWebSocket(
     let memberId = "";
     let sessionCode = "";
 
+    // Throttling passes, so close instead of sending an error. Every installed
+    // app reconnects with its votes after a close, but 1.0.8 and earlier treat
+    // any error as the end of the room.
+    const tryAgainLater = (reason: string) => ws.close(1013, reason);
+
     ws.on("message", (data) => {
+      // Messages already on their way still arrive after a close begins.
+      if (ws.readyState !== ws.OPEN) return;
       if (!msgLimiter.allow("ws")) {
-        ws.send(JSON.stringify({ type: "error", message: "Too many messages" }));
+        tryAgainLater("Too many messages");
         return;
       }
       try {
@@ -132,17 +140,14 @@ export function attachWebSocket(
             sessionCode = "";
           }
 
-          if (!failedLookupLimiter.canAllow(clientIp)) {
-            ws.send(
-              JSON.stringify({
-                type: "error",
-                message: "Too many failed attempts. Please wait a moment and try again.",
-              })
-            );
+          const session = requestedCode ? sessions.get(requestedCode) : undefined;
+          // One person's failed lookups must not lock out members on the same
+          // network, so a member's own credential still gets them back in.
+          if (!failedLookupLimiter.canAllow(clientIp) && !ownsSeat(session, msg.userId, msg.reconnectToken)) {
+            tryAgainLater("Too many failed attempts");
             return;
           }
 
-          const session = requestedCode ? sessions.get(requestedCode) : undefined;
           if (!session) {
             failedLookupLimiter.record(clientIp);
             ws.send(JSON.stringify({ type: "error", message: "Session not found" }));

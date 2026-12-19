@@ -44,6 +44,14 @@ export function reconnectTokensMatch(expected: string, actual: unknown): boolean
   return timingSafeEqual(a, b);
 }
 
+/** Whether this is the member's own credential, so the room code is not a guess. */
+export function ownsSeat(session: Session | undefined, memberId: unknown, token: unknown): boolean {
+  if (!session || typeof memberId !== "string") return false;
+  const expected =
+    session.members.get(memberId)?.reconnectToken ?? session.memberTokens.get(memberId)?.token;
+  return expected !== undefined && reconnectTokensMatch(expected, token);
+}
+
 export interface Session {
   code: string;
   hostId: string;

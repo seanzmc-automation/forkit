@@ -135,18 +135,17 @@ function configureExpoAndLanding(
   publicOrigin: PublicOrigin,
   websiteOrigin: string | null,
 ) {
-  const templatePath = path.resolve(
-    process.cwd(),
-    "server",
-    "templates",
-    "landing-page.html",
-  );
-  const landingPageTemplate = fs.readFileSync(templatePath, "utf-8");
   const appName = getAppName();
 
-  app.get("/preview", (_req: Request, res: Response) => {
-    serveLandingPage({ res, landingPageTemplate, appName, publicOrigin });
-  });
+  // The Expo Go QR page is a development tool that loads a script from a CDN.
+  // Production and staging share their host with the recipe review page.
+  if (process.env.NODE_ENV !== "production") {
+    const templatePath = path.resolve(process.cwd(), "server", "templates", "landing-page.html");
+    const landingPageTemplate = fs.readFileSync(templatePath, "utf-8");
+    app.get("/preview", (_req: Request, res: Response) => {
+      serveLandingPage({ res, landingPageTemplate, appName, publicOrigin });
+    });
+  }
 
   // Once PUBLIC_BASE_URL moves to the branded browser origin, redirect
   // browser voting/invite hits on the legacy Railway host to that single

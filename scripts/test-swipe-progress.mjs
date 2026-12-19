@@ -477,7 +477,23 @@ async function checkSeatAndReconnectHardening() {
   assert.equal(moved.session.code, code2);
 }
 
+async function checkMessageFloodReconnects() {
+  const { code } = await instantRoom({ mode: "cook-in" });
+  const reconnectToken = "flooding-member-token-1234567890";
+  const member = await join(code, "Flooder", { reconnectToken });
+  const closed = once(member.ws, "close", { signal });
+  for (let i = 0; i < 70; i++) member.send({ type: "ping" });
+  // No error message: 1.0.8 and earlier treat one as the end of the room.
+  for (let i = 0; i < 59; i++) await member.next("pong");
+  const [closeCode, reason] = await closed;
+  assert.deepEqual([closeCode, String(reason)], [1013, "Too many messages"]);
+  await join(code, "Flooder", { userId: member.id, reconnectToken });
+}
+
 async function checkFailedLookupRateLimit() {
+  const { code: sharedCode } = await instantRoom({ mode: "cook-in" });
+  const seatToken = "same-network-member-token-1234567890";
+  const seated = await join(sharedCode, "Seated", { reconnectToken: seatToken });
   const syntheticClientIp = `198.51.100.${randomInt(2, 254)}`;
   const headers = {
     "x-forwarded-for": `${syntheticClientIp}, 198.51.100.1`,
@@ -567,12 +583,39 @@ async function checkFailedLookupRateLimit() {
     signal,
   });
   assert.equal(blockedLeave.status, 429);
-  ws.send(JSON.stringify({ type: "join", code: "ZZZZZZ", userId: "u1" }));
-  const { value: wsBlocked } = await messages.next();
-  assert.deepEqual(JSON.parse(String(wsBlocked[0])), {
-    type: "error",
-    message: "Too many failed attempts. Please wait a moment and try again.",
-  });
+
+  // Everyone else gets a close, with no error message, so installed apps retry.
+  const blockedJoin = async (payload) => {
+    const socket = new WebSocket(origin.replace("http:", "ws:") + "/ws", {
+      headers: { "x-forwarded-for": headers["x-forwarded-for"] },
+    });
+    sockets.push(socket);
+    const received = [];
+    socket.on("message", (data) => received.push(String(data)));
+    await once(socket, "open", { signal });
+    const closed = once(socket, "close", { signal });
+    socket.send(JSON.stringify({ type: "join", ...payload }));
+    const [closeCode, reason] = await closed;
+    assert.deepEqual([closeCode, String(reason)], [1013, "Too many failed attempts"]);
+    assert.deepEqual(received, []);
+  };
+  await blockedJoin({ code: "ZZZZZZ", userId: "u1" });
+  await blockedJoin({ code: sharedCode, userId: "stranger" });
+  await blockedJoin({ code: sharedCode, userId: seated.id });
+  await blockedJoin({ code: sharedCode, userId: seated.id, reconnectToken: "wrong-token-1234567890" });
+
+  // A member on the same network can still return to their seat and leave it.
+  const back = once(ws, "message", { signal });
+  ws.send(JSON.stringify({ type: "join", code: sharedCode, userId: seated.id, reconnectToken: seatToken }));
+  assert.equal(JSON.parse(String((await back)[0])).type, "joined");
+  const leaveFrom = async (reconnectToken) => (await fetch(origin + "/api/sessions/leave", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ code: sharedCode, userId: seated.id, reconnectToken }),
+    signal,
+  })).status;
+  assert.equal(await leaveFrom("wrong-token-1234567890"), 429);
+  assert.equal(await leaveFrom(seatToken), 200);
 
   // Other IPs remain unaffected.
   const healthy = await fetch(origin + "/api/health", { signal });
@@ -580,6 +623,9 @@ async function checkFailedLookupRateLimit() {
 }
 
 async function checkProductionOriginPolicy() {
+  // The Expo Go QR page is for development only.
+  assert.equal((await fetch(origin + "/preview", { signal })).status, 404);
+
   const prodOrigin = "https://forkit-server-production.up.railway.app";
 
   const deniedCors = await fetch(origin + "/api/health", {
@@ -616,6 +662,7 @@ try {
   await checkPresetAliases();
   await checkProtectedReconnect();
   await checkSeatAndReconnectHardening();
+  await checkMessageFloodReconnects();
   await checkFailedLookupRateLimit();
   await checkProductionOriginPolicy();
   await checkInviteAfterSwiping();

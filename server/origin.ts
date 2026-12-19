@@ -73,6 +73,19 @@ function normalizeRequestHost(hostHeader: string | undefined): string | null {
   return trimmed.replace(/:\d+$/, "");
 }
 
+/**
+ * Whether the recipe review page may answer on this host. It stays off the
+ * branded voting address, so a fault in the voting app can't reach the page.
+ */
+export function isReviewHost(
+  hostHeader: string | undefined,
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  if (env.NODE_ENV !== "production") return true;
+  const host = normalizeRequestHost(hostHeader);
+  return host === DEFAULT_PRODUCTION_HOST || host === STAGING_HOST;
+}
+
 const LEGACY_AASA_COMPONENTS = [{ "/": "/join/*" }];
 const PLAY_AASA_COMPONENTS = [{ "/": "/join" }, { "/": "/join/*" }];
 
