@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
-import { classifyBranch, classifyWorktree, hasProcessIn, isBuildOutput } from "./cleanup-branches.mjs";
+import { classifyBranch, classifyWorktree, hasProcessIn, isBuildOutput, isUnchangedSetup } from "./cleanup-branches.mjs";
 
 const opts = { staleDays: 30, idleDays: 3, removeStale: false };
 const branch = (over) => ({
@@ -86,6 +89,33 @@ describe("isBuildOutput", () => {
     }
     for (const f of ["store/previews/clip.mp4", ".env", "forkit-build7.aab", "social/posts/a.png", "iosnotes.md"]) {
       assert.equal(isBuildOutput(f), false, f);
+    }
+  });
+});
+
+describe("isUnchangedSetup", () => {
+  it("skips Codex setup only while it matches the main checkout's copy", (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "forkit-cleanup-"));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const main = path.join(root, "main");
+    const tree = path.join(root, "tree");
+    const write = (dir, file, text) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), text);
+    };
+    const setup = ".codex/environments/environment.toml";
+
+    write(tree, setup, "a");
+    assert.equal(isUnchangedSetup(setup, tree, main), false, "no copy in main");
+    write(main, setup, "a");
+    assert.equal(isUnchangedSetup(setup, tree, main), true, "same bytes");
+    write(tree, setup, "b");
+    assert.equal(isUnchangedSetup(setup, tree, main), false, "edited in the worktree");
+
+    for (const file of [".env", ".codex/notes.md"]) {
+      write(main, file, "a");
+      write(tree, file, "a");
+      assert.equal(isUnchangedSetup(file, tree, main), false, file);
     }
   });
 });

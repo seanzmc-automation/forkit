@@ -18,6 +18,8 @@
 // Never touched: main, branches with an open PR, the current worktree and its
 // branch, and any worktree with uncommitted, untracked, or ignored non-build
 // files, a program running in it, recent activity, or work that isn't in main.
+// The ignored settings file Codex copies into each worktree doesn't count while
+// it still matches the main checkout's copy.
 // A worktree with no branch (Codex makes these) counts as merged when its commit
 // is in main. Before deleting branches it writes them all to a git bundle plus a
 // manifest in the archive directory. Needs git 2.38+, lsof and an authenticated
@@ -51,6 +53,22 @@ export const BUILD_OUTPUT = [
 
 export function isBuildOutput(file) {
   return BUILD_OUTPUT.some((re) => re.test(file));
+}
+
+// Ignored setup that Codex copies from the main checkout into each worktree.
+const COPIED_SETUP = [/^\.codex\/environments\//];
+
+/**
+ * Whether an ignored file is Codex setup with the same bytes as the main
+ * checkout's copy. A missing or different copy counts as work to keep.
+ */
+export function isUnchangedSetup(file, worktreePath, mainPath) {
+  if (!COPIED_SETUP.some((re) => re.test(file))) return false;
+  try {
+    return fs.readFileSync(path.join(worktreePath, file)).equals(fs.readFileSync(path.join(mainPath, file)));
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -252,7 +270,7 @@ function main() {
         .map((l) => l.slice(3));
       const ignored = git(["ls-files", "--others", "--ignored", "--exclude-standard"], w.path)
         .split("\n")
-        .filter((f) => f && !isBuildOutput(f));
+        .filter((f) => f && !isBuildOutput(f) && !isUnchangedSetup(f, w.path, mainPath));
       unsaved = [...changed, ...ignored];
     }
     const b = w.branch ? localByName.get(w.branch) : null;
