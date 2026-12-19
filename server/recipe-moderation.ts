@@ -5,6 +5,14 @@ import { DatabaseSync } from "node:sqlite";
 import type { Dish } from "../lib/food-data";
 import { MAX_RECIPE_BLOCKS, REPORT_REASONS } from "../shared/recipe-safety";
 
+export type RecipeReport = {
+  id: number;
+  created: number;
+  reason: string;
+  recipe: Pick<Dish, "name" | "servings"> & { notes: NonNullable<Dish["notes"]> };
+  fromAuthor: number;
+};
+
 export const REPORT_TTL = 30 * 24 * 60 * 60_000;
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -109,6 +117,44 @@ export class RecipeModeration {
     this.db.prepare("INSERT OR IGNORE INTO reports(created, author, reason, recipe) VALUES(?, ?, ?, ?)")
       .run(Date.now(), author, String(reason), JSON.stringify({ name, servings, notes }));
     return true;
+  }
+
+  // Never returns the author hash. fromAuthor counts the reports a ban removes.
+  reports(): RecipeReport[] {
+    this.purge();
+    const rows = this.db.prepare(`SELECT id, created, reason, recipe,
+      (SELECT COUNT(*) FROM reports same WHERE same.author = reports.author) AS fromAuthor
+      FROM reports ORDER BY id`).all() as (Omit<RecipeReport, "recipe"> & { recipe: string })[];
+    return rows.map((row) => ({ ...row, recipe: JSON.parse(row.recipe) as RecipeReport["recipe"] }));
+  }
+
+  bans() {
+    return (this.db.prepare("SELECT id FROM bans ORDER BY id").all() as { id: number }[]).map(({ id }) => id);
+  }
+
+  dismiss(reportId: number) {
+    return this.db.prepare("DELETE FROM reports WHERE id = ?").run(reportId).changes > 0;
+  }
+
+  // Bans the report's author and deletes every report about them, together.
+  ban(reportId: number) {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const report = this.db.prepare("SELECT author FROM reports WHERE id = ?").get(reportId) as { author: string } | undefined;
+      if (report) {
+        this.db.prepare("INSERT OR IGNORE INTO bans(author) VALUES(?)").run(report.author);
+        this.db.prepare("DELETE FROM reports WHERE author = ?").run(report.author);
+      }
+      this.db.exec("COMMIT");
+      return !!report;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  unban(banId: number) {
+    return this.db.prepare("DELETE FROM bans WHERE id = ?").run(banId).changes > 0;
   }
 
   close() { this.db.close(); }

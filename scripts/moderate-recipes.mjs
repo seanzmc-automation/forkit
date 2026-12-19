@@ -1,4 +1,5 @@
-// Run inside the room service with access to its private volume. No HTTP admin surface.
+// Fallback for the private /review page (server/recipe-review.ts). Run inside the
+// room service with access to its private volume.
 import { DatabaseSync } from "node:sqlite";
 import { isAbsolute } from "node:path";
 import { existsSync } from "node:fs";

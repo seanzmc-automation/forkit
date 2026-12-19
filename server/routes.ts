@@ -28,6 +28,7 @@ import {
 import { selectedRecipes } from "../shared/recipe-selection";
 import { RECIPE_TERMS } from "../shared/recipe-safety";
 import { blockKey, publisherKey, RecipeModeration, unsafeRecipe } from "./recipe-moderation";
+import { registerRecipeReview } from "./recipe-review";
 import { validGroupSize } from "../shared/voting";
 import { encodeDeck } from "../shared/menu-deck";
 import { normalizeRoomCode } from "../shared/room-code";
@@ -75,6 +76,8 @@ export async function registerRoutes(
     sweep.unref();
     httpServer.once("close", () => { clearInterval(sweep); store.close(); });
   }
+
+  registerRecipeReview(app, moderation, env);
 
   setInterval(cleanupStaleSessions, 300000).unref();
 

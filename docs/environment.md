@@ -24,6 +24,8 @@ Every variable the client, server and builds read. Rules every change must follo
 
 Set `RECIPE_MODERATION_DB` to the absolute path of a private SQLite file outside the app. Railway requires a mounted volume per service. Unset pauses sharing of personal recipes only. See [setup and review](recipe-moderation.md). For local testing, use a private temporary directory and an isolated server.
 
+Set `RECIPE_REVIEW_PASSWORD_SHA256` to the value printed by `node scripts/review-password.mjs` to turn on the private `/review` page. Keep the password itself out of Railway and the repo. Unset or invalid leaves the page off (404). See [setting the password](recipe-moderation.md#set-the-password).
+
 ## Staging Railway service (`forkit-server-staging`)
 
 `forkit-server-staging` (`https://forkit-server-staging.up.railway.app`, `replicas: 1`) isolates `preview` builds from production rooms and quota. [app.config.js](../app.config.js) gives `preview` builds staging invite links only (both legacy `/join/` and fragment `/join` for iOS associated domain and Android App Links), never production ones (including `play.forkit.seanzmc.com`), so a production invite never opens a preview build that would look the room up on staging, and staging `/.well-known/apple-app-site-association` claims `/join` and `/join/*` for `preview` fragment testing. Set these variables in Railway on `forkit-server-staging`:
