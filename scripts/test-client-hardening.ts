@@ -542,6 +542,236 @@ describe("cold-start rejected font handling (#1)", () => {
   });
 });
 
+// Bundles one client module with its imports replaced, so it runs in Node.
+async function loadWithStubs<T>(
+  entry: string, stubs: Record<string, unknown>, globals: Record<string, unknown> = {}
+): Promise<T> {
+  const result = await esbuild.build({
+    entryPoints: [path.resolve(entry)], bundle: true, write: false, format: "cjs", platform: "node",
+    plugins: [{
+      name: "stubs",
+      setup(build) {
+        build.onResolve({ filter: /.*/ }, (args) =>
+          Object.hasOwn(stubs, args.path) ? { path: args.path, namespace: "stub" } : undefined);
+        build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
+          contents: `module.exports = stubs[${JSON.stringify(args.path)}];`, loader: "js",
+        }));
+      },
+    }],
+  });
+  const mod = { exports: {} as T };
+  const names = Object.keys(globals);
+  new Function("exports", "module", "stubs", ...names, result.outputFiles[0].text)(
+    mod.exports, mod, stubs, ...names.map((name) => globals[name])
+  );
+  return mod.exports;
+}
+const settle = async () => {
+  for (let i = 0; i < 3; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+};
+
+describe("room connection recovery and leaving", () => {
+  type Room = { send: (message: object) => boolean; leave: () => void; retry: () => void };
+  type Incoming = { type: string; message?: string };
+
+  async function openRoom() {
+    const sockets: FakeSocket[] = [];
+    class FakeSocket {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      readyState = 0;
+      sent: { type: string }[] = [];
+      onopen?: () => void;
+      onclose?: (() => void) | null;
+      onmessage?: (event: { data: string }) => void;
+      constructor() { sockets.push(this); }
+      send(raw: string) { this.sent.push(JSON.parse(raw)); }
+      close() { this.readyState = 3; }
+      open() { this.readyState = 1; this.onopen?.(); }
+      deliver(message: Incoming) { this.onmessage?.({ data: JSON.stringify(message) }); }
+      drop() { this.readyState = 3; this.onclose?.(); }
+    }
+    const timers: { fn: () => void; delay: number }[] = [];
+    const left: object[] = [];
+    const cleared: string[] = [];
+    const received: Incoming[] = [];
+    const statuses: string[] = [];
+    const hook = await loadWithStubs<{
+      useSwipeRoom: (...args: unknown[]) => Room;
+    }>("lib/use-swipe-room.ts", {
+      // One render is enough: the room, member and token never change here.
+      react: {
+        useRef: (current: unknown) => ({ current }),
+        useState: (value: string) => [value, (next: string) => statuses.push(next)],
+        useCallback: (fn: unknown) => fn,
+        useEffect: (fn: () => void) => { fn(); },
+        useLayoutEffect: (fn: () => void) => { fn(); },
+      },
+      "react-native": { AppState: { addEventListener: () => ({ remove() {} }) } },
+      "./websocket": { getWsUrl: () => "wss://api.example.test/ws", readRoomMessage: JSON.parse },
+      "./member-id": { clearRoomIdentity: (code: string) => cleared.push(code) },
+      "./recipe-safety": { recipeJoinOptions: async () => ({}) },
+      "./pending-leaves": {
+        flushPendingLeaves: async () => {},
+        queuePendingLeave: async (item: object) => { left.push(item); },
+      },
+      "./swipe-review": { forgetSwipes() {}, ownVotesFor: async () => undefined },
+      "./tab-storage": { forgetTabRoom() {} },
+    }, {
+      WebSocket: FakeSocket,
+      setTimeout: (fn: () => void, delay: number) => timers.push({ fn, delay }),
+      clearTimeout() {},
+      setInterval: () => 0,
+      clearInterval() {},
+    });
+    const room = hook.useSwipeRoom("ABC123", "u1", "token", () => ({}), (msg: Incoming) => received.push(msg));
+    await settle();
+    sockets[0].open();
+    return { room, sockets, timers, left, cleared, received, statuses };
+  }
+
+  it("leaves over HTTP even when the socket looks healthy, and never over both", async () => {
+    const { room, sockets, left, timers } = await openRoom();
+    sockets[0].deliver({ type: "joined" });
+    room.leave();
+    assert.deepEqual(left, [{ code: "ABC123", memberId: "u1", reconnectToken: "token" }]);
+    assert.deepEqual(sockets[0].sent.map((m) => m.type), ["join"]);
+    assert.equal(sockets[0].readyState, 3);
+    assert.equal(timers.length, 0, "leaving must not start a reconnect");
+  });
+
+  it("does not ask a room the server already ended to remove this member", async () => {
+    const { room, sockets, left, cleared } = await openRoom();
+    sockets[0].deliver({ type: "error", message: "Session not found" });
+    assert.deepEqual(cleared, ["ABC123"]);
+    room.leave();
+    assert.deepEqual(left, []);
+  });
+
+  for (const message of ["Too many failed attempts. Please wait a moment and try again.", "Too many messages"]) {
+    it(`keeps the seat and reconnects after “${message}”`, async () => {
+      const { sockets, timers, cleared, received, statuses } = await openRoom();
+      sockets[0].deliver({ type: "error", message });
+      assert.equal(received.length, 1);
+      assert.deepEqual(cleared, []);
+      assert.equal(sockets[0].readyState, 3);
+      assert.equal(statuses.at(-1), "reconnecting");
+      assert.deepEqual(timers.map((t) => t.delay), [1000]);
+      timers[0].fn();
+      await settle();
+      assert.equal(sockets.length, 2);
+      sockets[1].open();
+      sockets[1].deliver({ type: "joined" });
+      assert.equal(statuses.at(-1), "connected");
+    });
+  }
+
+  it("goes offline after the last retry and recovers with the retry button", async () => {
+    const { room, sockets, timers, statuses } = await openRoom();
+    const throttled = { type: "error", message: "Too many failed attempts. Please wait a moment and try again." };
+    for (let i = 0; i < 5; i += 1) {
+      sockets[i].deliver(throttled);
+      timers[i].fn();
+      await settle();
+      sockets[i + 1].open();
+    }
+    sockets[5].deliver(throttled);
+    assert.equal(statuses.at(-1), "offline");
+    assert.equal(timers.length, 5, "no endless retry loop");
+    room.retry();
+    await settle();
+    sockets[6].open();
+    sockets[6].deliver({ type: "joined" });
+    assert.equal(statuses.at(-1), "connected");
+  });
+
+  it("still stops for an error that retrying cannot fix", async () => {
+    const { sockets, timers } = await openRoom();
+    sockets[0].deliver({ type: "error", message: "This room is full" });
+    sockets[0].drop();
+    assert.equal(timers.length, 0);
+  });
+});
+
+describe("time limits on waits", () => {
+  // Real limits are 15 seconds or more, so run every timer 1000 times faster.
+  const fast = { setTimeout: (fn: () => void, ms: number) => setTimeout(fn, ms / 1000) };
+  const never = new Promise<never>(() => {});
+
+  async function api(fetch: (url: string, init: { signal: AbortSignal }) => Promise<unknown>) {
+    process.env.EXPO_PUBLIC_DOMAIN = "api.example.test";
+    return loadWithStubs<{
+      apiRequest: (method: string, route: string, data?: unknown) => Promise<unknown>;
+    }>("lib/query-client.ts", { "expo/fetch": { fetch } }, fast);
+  }
+
+  it("gives up on a request that stalls before or during its body", async () => {
+    for (const reply of [() => never, async () => ({ ok: true, json: () => never }),
+      async () => ({ ok: false, status: 500, text: () => never })]) {
+      let signal: AbortSignal | undefined;
+      const { apiRequest } = await api((_, init) => { signal = init.signal; return reply(); });
+      await assert.rejects(apiRequest("GET", "/api/health"), /taking too long/);
+      assert.equal(signal?.aborted, true);
+    }
+  });
+
+  it("returns the body and keeps the server’s status on a refusal", async () => {
+    const ok = await api(async () => ({ ok: true, json: async () => ({ code: "ABC123" }) }));
+    assert.deepEqual(await ok.apiRequest("GET", "/api/health"), { code: "ABC123" });
+    const refused = await api(async () => ({ ok: false, status: 404, text: async () => "gone" }));
+    await assert.rejects(refused.apiRequest("GET", "/api/health"), /^Error: 404: gone$/);
+  });
+
+  async function locate(os: string, location: Record<string, unknown>, appState = { currentState: "active" }) {
+    const { dineRequest } = await loadWithStubs<{
+      dineRequest: (settings: object) => Promise<{ lat?: number }>;
+    }>("lib/dine-out.ts", {
+      "react-native": { Platform: { OS: os }, AppState: appState },
+      "@react-native-async-storage/async-storage": {},
+      "expo-location": {
+        Accuracy: { Balanced: 3, Low: 2 },
+        requestForegroundPermissionsAsync: async () => ({ granted: true }),
+        ...location,
+      },
+    }, fast);
+    return dineRequest({ meal: "dinner", radius: 1609, deck: "places" });
+  }
+  const fix = (latitude: number) => ({ coords: { latitude, longitude: 1 } });
+
+  it("uses a recent position when a native fix never arrives", async () => {
+    for (const os of ["ios", "android"]) {
+      const request = await locate(os, {
+        getCurrentPositionAsync: () => never,
+        getLastKnownPositionAsync: async () => fix(5),
+      });
+      assert.equal(request.lat, 5, os);
+    }
+  });
+
+  it("finishes without a location when nothing answers, and stops the Android watch", async () => {
+    let removed = 0;
+    const silent = {
+      getCurrentPositionAsync: () => never,
+      getLastKnownPositionAsync: () => never,
+      watchPositionAsync: async () => ({ remove: () => { removed += 1; } }),
+    };
+    assert.equal((await locate("ios", silent)).lat, undefined);
+    assert.equal((await locate("android", silent)).lat, undefined);
+    assert.equal(removed, 0, "a stalled lookup never starts the watch");
+    assert.equal((await locate("android", { ...silent, getLastKnownPositionAsync: async () => null })).lat, undefined);
+    assert.equal(removed, 1);
+  });
+
+  it("keeps waiting while Android’s location dialog covers the app", async () => {
+    const appState = { currentState: "background" };
+    const request = await locate("android", {
+      getCurrentPositionAsync: () => new Promise((resolve) => setTimeout(() => resolve(fix(7)), 60)),
+      getLastKnownPositionAsync: async () => fix(5),
+    }, appState);
+    assert.equal(request.lat, 7);
+  });
+});
+
 describe("offline leave queue logic (#22 client)", () => {
   it("parses, normalizes, dedupes, caps, and expires queued leaves", () => {
     const now = 1_000_000_000;
@@ -668,7 +898,8 @@ describe("offline leave queue logic (#22 client)", () => {
     };
 
     const stubs: Record<string, unknown> = {
-      react: React,
+      // Reads the notice count directly, without a renderer.
+      react: { useSyncExternalStore: (_: unknown, get: () => number) => get() },
       "react-native": {
         Platform: { OS: "ios" },
         AppState: appState,
@@ -737,6 +968,7 @@ describe("offline leave queue logic (#22 client)", () => {
       flushPendingLeaves: (options?: { resetBackoff?: boolean }) => Promise<void>;
       pausePendingLeaveRetries: () => void;
       resumePendingLeaveRetries: () => void;
+      useOverdueLeaveCount: () => number;
     }
 
     const mod = { exports: {} as PendingLeavesMod };
@@ -761,6 +993,22 @@ describe("offline leave queue logic (#22 client)", () => {
       compiled(mod.exports, nodeRequire, mod, fakeSetTimeout, fakeClearTimeout);
       compiledExports = mod.exports;
 
+      // 0. A leave that is confirmed first time never shows the waiting notice
+      fetchMode = "200";
+      const confirmed = compiledExports.queuePendingLeave({
+        code: "quick1",
+        memberId: "u0",
+        reconnectToken: "tok0",
+      });
+      assert.equal(compiledExports.useOverdueLeaveCount(), 0);
+      await confirmed;
+      await drainMicrotasks();
+      assert.equal(fetchCalls.length, 1);
+      assert.equal(store.has("forkit_pending_leaves"), false);
+      assert.equal(compiledExports.useOverdueLeaveCount(), 0);
+      fetchCalls.length = 0;
+      fetchMode = "reject";
+
       // 1. Offline queue attempt schedules first bounded retry (5s)
       await compiledExports.queuePendingLeave({
         code: "abc123",
@@ -768,6 +1016,7 @@ describe("offline leave queue logic (#22 client)", () => {
         reconnectToken: "tok1",
       });
       await drainMicrotasks();
+      assert.equal(compiledExports.useOverdueLeaveCount(), 1);
       assert.equal(fetchCalls.length, 1);
       assert.equal(scheduled.size, 1);
       const [firstId, firstTimer] = [...scheduled.entries()][0];
@@ -837,6 +1086,7 @@ describe("offline leave queue logic (#22 client)", () => {
       });
       assert.equal(store.has("forkit_pending_leaves"), false);
       assert.equal(scheduled.size, 0);
+      assert.equal(compiledExports.useOverdueLeaveCount(), 0);
     } finally {
       compiledExports?.pausePendingLeaveRetries();
       delete globalWithStubs.__pendingLeavesTestStubs;

@@ -31,7 +31,7 @@ import { mealForTime, shuffleDishes, shuffleRecipes, type Dish, type SessionMode
 import { getRoomIdentity, type RoomIdentity } from "@/lib/member-id";
 import { RecipeSafety } from "./RecipeSafety";
 import { getMatchPushRegistration } from "@/lib/push";
-import { flushPendingLeaves, usePendingLeaveCount } from "@/lib/pending-leaves";
+import { flushPendingLeaves, useOverdueLeaveCount } from "@/lib/pending-leaves";
 import { playCue, ringForMatch, setSoundsMuted, useSoundsMuted } from "@/lib/sounds";
 import { apiRequest } from "@/lib/query-client";
 import { shareSessionCode } from "@/lib/share-session";
@@ -125,7 +125,7 @@ export function SwipeScreen({
   const userId = roomIdentity?.memberId ?? "";
   const reconnectToken = roomIdentity?.reconnectToken ?? "";
   const [showHint, setShowHint] = useState(true);
-  const pendingLeaves = usePendingLeaveCount();
+  const overdueLeaves = useOverdueLeaveCount();
   const muted = useSoundsMuted();
   const [soundToast, setSoundToast] = useState<{ id: number; muted: boolean } | null>(null);
   const [touched, setTouched] = useState(0);
@@ -783,7 +783,7 @@ export function SwipeScreen({
             </Pressable>
           </View>
         )}
-        {current && !tour && !panel && pendingLeaves > 0 && (
+        {current && !tour && !panel && overdueLeaves > 0 && (
           <View style={s.context}>
             <Text style={s.hint}>Finishing leaving your last group when back online…</Text>
             <Pressable
@@ -1044,6 +1044,7 @@ export function SwipeScreen({
             shared={deck.shared}
             connected={tour ? true : connected}
             offline={room.status === "offline"}
+            lost={!tour && lost}
             onRetry={room.retry}
             userId={userId}
             total={cards.length}

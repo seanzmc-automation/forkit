@@ -19,6 +19,9 @@ const SECURE_STORE_OPTIONS: SecureStore.SecureStoreOptions = {
 };
 
 let queue: PendingLeave[] = [];
+// Leaves still waiting after a delivery attempt. Every leave passes through the
+// queue, so only these are worth telling the person about.
+let overdue = 0;
 let hydrated = false;
 let hydratePromise: Promise<void> | null = null;
 let flushPromise: Promise<void> | null = null;
@@ -48,6 +51,7 @@ function scheduleRetry() {
   const delay = nextPendingLeaveRetryDelayMs(retryAttempt, queue, Date.now());
   if (delay === null) {
     if (queue.length > 0) {
+      overdue = 0;
       setQueue([]);
       void persistQueue([]);
     }
@@ -130,6 +134,8 @@ async function deliverLeave(entry: PendingLeave): Promise<number | null> {
         reconnectToken: entry.reconnectToken,
       }),
       signal: controller.signal,
+      // Lets a browser finish the request if the tab closes right after leaving.
+      keepalive: true,
     });
     return res.status;
   } catch {
@@ -187,8 +193,8 @@ export async function hydratePendingLeaves(): Promise<void> {
 }
 
 /**
- * Queues an offline Leave group request in protected storage and immediately
- * attempts delivery once back online.
+ * Saves a Leave group request in protected storage, then sends it right away.
+ * It stays queued and is retried until the server confirms it.
  */
 export async function queuePendingLeave(item: {
   code: string;
@@ -204,7 +210,7 @@ export async function queuePendingLeave(item: {
 }
 
 /**
- * Retries queued offline leaves via `POST /api/sessions/leave` until
+ * Sends queued leaves via `POST /api/sessions/leave` until
  * acknowledged, rejected as invalid/missing, or expired after 65 minutes.
  */
 export function flushPendingLeaves(options?: { resetBackoff?: boolean }): Promise<void> {
@@ -226,6 +232,7 @@ export function flushPendingLeaves(options?: { resetBackoff?: boolean }): Promis
         if (snapshot.length === 0) continue;
         const remaining = await flushPendingLeaveQueue(snapshot, Date.now(), deliverLeave);
         const merged = mergeAfterFlush(snapshot, remaining, queue);
+        overdue = remaining.length;
         setQueue(merged);
         await persistQueue(merged);
       } while (flushRequested && queue.length > 0);
@@ -242,13 +249,14 @@ export function flushPendingLeaves(options?: { resetBackoff?: boolean }): Promis
   return flushPromise;
 }
 
-export function usePendingLeaveCount(): number {
+/** Leaves that have already failed to send at least once. */
+export function useOverdueLeaveCount(): number {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    () => queue.length,
+    () => overdue,
     () => 0
   );
 }

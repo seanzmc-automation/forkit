@@ -5,6 +5,7 @@ import { clearRoomIdentity } from "./member-id";
 import { recipeJoinOptions } from "./recipe-safety";
 import { flushPendingLeaves, queuePendingLeave } from "./pending-leaves";
 import { forgetSwipes, ownVotesFor, type OwnVotes } from "./swipe-review";
+import { isTemporaryRoomError } from "./swipe-deck-reducer";
 import { forgetTabRoom } from "./tab-storage";
 
 type Status = "connecting" | "connected" | "reconnecting" | "offline";
@@ -26,9 +27,12 @@ export function useSwipeRoom(
   const socket = useRef<WebSocket | null>(null);
   const stop = useRef<() => void>(() => {});
   const retry = useRef<() => void>(() => {});
+  // The server said this room is gone, so there is no seat left to give up.
+  const ended = useRef(false);
 
   useEffect(() => {
     if (!code || !userId || !reconnectToken) return;
+    ended.current = false;
     let closed = false,
       connecting = false,
       attempts = 0,
@@ -117,7 +121,18 @@ export function useSwipeRoom(
           attempts = 0;
           setStatus("connected");
         }
+        if (msg.type === "error" && isTemporaryRoomError(msg.message)) {
+          // Keep the seat and votes. This socket may never have joined, so
+          // drop it and let the usual backoff and retry button take over.
+          ws.onclose = null;
+          socket.current = null;
+          ws.close();
+          handlers.current.receive(msg, sent);
+          dropped();
+          return;
+        }
         if (msg.type === "error" && msg.message === "Session not found") {
+          ended.current = true;
           clearRoomIdentity(code);
           forgetTabRoom(code);
           forgetSwipes(code);
@@ -176,14 +191,16 @@ export function useSwipeRoom(
     return true;
   }, []);
   const leave = useCallback(() => {
-    const sent = send({ type: "leave" });
-    if (!sent && code && userId && reconnectToken) {
+    // A socket can look open on a dead connection and lose the message, so
+    // leave over HTTP, which confirms it. Sending both would make the second
+    // one a failed lookup once the last member's room is deleted.
+    if (code && userId && reconnectToken && !ended.current) {
       void queuePendingLeave({ code, memberId: userId, reconnectToken });
     }
     clearRoomIdentity(code);
     forgetTabRoom(code);
     if (code) forgetSwipes(code);
     stop.current();
-  }, [code, reconnectToken, send, userId]);
+  }, [code, reconnectToken, userId]);
   return { status, send, leave, retry: () => retry.current() };
 }

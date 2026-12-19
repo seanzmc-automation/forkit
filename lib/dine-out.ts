@@ -1,7 +1,10 @@
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import * as Location from "expo-location";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { mealForTime, type Deck, type Meal } from "./food-data";
+import { TimeoutError, withTimeout } from "./with-timeout";
+
+const LOCATION_TIMEOUT_MS = 15_000;
 
 // Set once someone says "No thanks" to Android's Location Accuracy dialog,
 // so it isn't shown again on every tap for the rest of the app run.
@@ -11,26 +14,34 @@ let accuracyDeclined = false;
 // blocked in app.json for Google Play's location policy). A Balanced fix works
 // with network/coarse location; if Google's Location Accuracy dialog is
 // declined, fall back to a recent known fix, then a short coarse watch.
+// Neither platform promises an answer, so a fix that never arrives falls back too.
 async function currentCoords(): Promise<{ lat: number; lng: number } | null> {
   const toCoords = (loc: Location.LocationObject) => ({
     lat: loc.coords.latitude,
     lng: loc.coords.longitude,
   });
   try {
-    return toCoords(
-      await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-        mayShowUserSettingsDialog: !accuracyDeclined,
-      })
-    );
-  } catch {
-    if (Platform.OS !== "android") return null;
-    accuracyDeclined = true;
+    const fix = Location.getCurrentPositionAsync({
+      accuracy: Location.Accuracy.Balanced,
+      mayShowUserSettingsDialog: !accuracyDeclined,
+    });
+    // Android's Location Accuracy dialog covers the app. Don't time out on
+    // someone who is still reading it.
+    return toCoords(await withTimeout(fix, LOCATION_TIMEOUT_MS,
+      () => AppState.currentState !== "active"));
+  } catch (error) {
+    if (!(error instanceof TimeoutError)) {
+      if (Platform.OS !== "android") return null;
+      accuracyDeclined = true;
+    }
   }
   try {
-    const last = await Location.getLastKnownPositionAsync({ maxAge: 30 * 60 * 1000 });
+    const last = await withTimeout(
+      Location.getLastKnownPositionAsync({ maxAge: 30 * 60 * 1000 }),
+      LOCATION_TIMEOUT_MS
+    );
     if (last) return toCoords(last);
-    return await coarseWatchFix(15000);
+    return Platform.OS === "android" ? await coarseWatchFix(LOCATION_TIMEOUT_MS) : null;
   } catch {
     return null;
   }
@@ -90,7 +101,7 @@ export async function dineRequest(settings: DineSettings, sampleOnly = false) {
         navigator.geolocation.getCurrentPosition(
           (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
           () => resolve(null),
-          { timeout: 15000, maximumAge: 300000 }
+          { timeout: LOCATION_TIMEOUT_MS, maximumAge: 300000 }
         )
       );
     }

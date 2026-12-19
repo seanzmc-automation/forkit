@@ -1,4 +1,5 @@
 import { fetch } from "expo/fetch";
+import { withTimeout } from "./with-timeout";
 
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
 
@@ -49,20 +50,36 @@ async function throwIfResNotOk(res: Response) {
   }
 }
 
-export async function apiRequest(
+// Neither iOS nor Android limits a request on its own, so a stalled one would
+// hold the screen's controls forever.
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** Sends a request and returns its JSON. The time limit covers the whole body. */
+export async function apiRequest<T = unknown>(
   method: string,
   route: string,
-  data?: unknown | undefined,
-): Promise<Response> {
-  const baseUrl = getApiUrl();
-  const url = new URL(route, baseUrl);
+  data?: unknown,
+  timeoutMs = REQUEST_TIMEOUT_MS,
+): Promise<T> {
+  const url = new URL(route, getApiUrl());
+  const controller = new AbortController();
 
-  const res = await fetch(url.toString(), {
-    method,
-    headers: data ? { "Content-Type": "application/json" } : {},
-    body: data ? JSON.stringify(data) : undefined,
-  });
+  async function load(): Promise<T> {
+    const res = await fetch(url.toString(), {
+      method,
+      headers: data ? { "Content-Type": "application/json" } : {},
+      body: data ? JSON.stringify(data) : undefined,
+      signal: controller.signal,
+    });
+    await throwIfResNotOk(res);
+    return res.json();
+  }
 
-  await throwIfResNotOk(res);
-  return res;
+  try {
+    return await withTimeout(load(), timeoutMs);
+  } catch (error) {
+    // Stops the download if it was still going when time ran out.
+    controller.abort();
+    throw error;
+  }
 }

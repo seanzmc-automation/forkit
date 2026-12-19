@@ -46,10 +46,9 @@ export async function recipeJoinOptions(code: string) {
 
 export async function recipeSafetyAction(code: string, action: "block" | "report", dishId?: string, reason?: string) {
   const identity = await getRoomIdentity(code);
-  const response = await apiRequest("POST", "/api/sessions/recipe-safety", {
+  const data = await apiRequest<{ ok?: boolean; blockKey?: string }>("POST", "/api/sessions/recipe-safety", {
     code, userId: identity.memberId, reconnectToken: identity.reconnectToken, action, dishId, reason,
   });
-  const data = await response.json();
   if (action === "report") {
     if (data.ok !== true) throw new Error("Report failed");
     return;

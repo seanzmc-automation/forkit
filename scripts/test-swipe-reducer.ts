@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { describe, it } from "node:test";
 import type { Dish } from "../lib/food-data";
 import {
@@ -713,4 +714,32 @@ describe("reduceSwipeRoom: error handling", () => {
     assert.equal(other.state.notice, "This room is full");
     assert.equal(other.effects.clearSharePending, true);
   });
+});
+
+it("treats throttling as a pause, not a lost room", () => {
+  const throttled = "Too many failed attempts. Please wait a moment and try again.";
+  const session = makeSession();
+  const before = createSwipeRoomState({
+    mode: "dine-out", code: "ABC123", shared: true, round: 1, dishIndex: 0, session,
+    dishes: [p1d1, p2d1], history: [{ dish: p1d1, vote: "like" }],
+  });
+  const server = fs.readFileSync("server/ws.ts", "utf8");
+  for (const message of [throttled, "Too many messages"])
+    assert.ok(server.includes(JSON.stringify(message)), "the server still sends this exact text");
+  const error = (message: string) =>
+    reduceSwipeRoom(before, { type: "ws_message", message: { type: "error", message } });
+
+  assert.equal(error("Too many messages").changed, false);
+  const paused = error(throttled).state;
+  assert.equal(paused.lost, false);
+  assert.equal(paused.notice, throttled);
+  assert.equal(paused.deck, before.deck);
+
+  const back = reduceSwipeRoom(paused, {
+    type: "ws_message",
+    message: { type: "joined", session, dishes: [p1d1, p2d1], isHost: true },
+  }).state;
+  assert.equal(back.notice, "");
+  assert.deepEqual(choices(back.deck).swipes, { "p1-d1": "like" });
+  assert.equal(error("This room is full").state.lost, true);
 });

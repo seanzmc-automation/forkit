@@ -110,8 +110,8 @@
           across rooms or saved on our server. When you play in a browser,
           the room code, credential, round and your votes stay in temporary storage
           for that tab so refreshing keeps your place without putting the room code in the page address. Leaving or learning a
-          room ended clears the record. An offline leave may wait in the tab
-          for up to 65 minutes to retry. Closing the tab normally clears this
+          room ended clears the record. A leave request may wait in the tab
+          for up to 65 minutes until our server confirms it. Closing the tab normally clears this
           storage.
         </li>
         <li>
@@ -172,11 +172,11 @@
         location, group size, shared recipes and the generated dish list — is
         held in the server's memory for the length of the session. Reports are handled separately.
         Choosing Leave group removes you and your notification token from the
-        room right away, so you will not receive a match notification if the
-        rest of the group decides later. If your device is offline when you tap
-        Leave group, the app saves that leave request in protected device-only
-        storage for up to 65 minutes and retries it automatically once you are
-        back online without placing the room code in the request URL. Leaving or backgrounding the app
+        room as soon as the request reaches our server, so you will not receive a
+        match notification if the rest of the group decides later. Until our
+        server confirms it, the app may keep that leave request in protected
+        device-only storage for up to 65 minutes and retry it automatically
+        without placing the room code in the request URL. Leaving or backgrounding the app
         without choosing Leave group keeps you in the room as away for 15
         minutes and keeps your token for that session so you still hear about a
         match. The room itself is deleted when the last person is gone, when the

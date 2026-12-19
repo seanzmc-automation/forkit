@@ -160,6 +160,14 @@ export function takePendingVoteSave(
   };
 }
 
+const TOO_MANY_LOOKUPS = "Too many failed attempts. Please wait a moment and try again.";
+const TOO_MANY_MESSAGES = "Too many messages";
+
+/** Throttling clears by itself. The room, seat and votes are still there. */
+export function isTemporaryRoomError(message: string): boolean {
+  return message === TOO_MANY_LOOKUPS || message === TOO_MANY_MESSAGES;
+}
+
 export function matchReview(deck: DeckState, userId: string) {
   if (userId && deck.code && deck.dishes.length) return deck.history;
 }
@@ -207,6 +215,7 @@ function reduceWsMessage(
         deck: nextDeck,
         lost: false,
         loadingRound: false,
+        notice: state.notice === TOO_MANY_LOOKUPS ? "" : state.notice,
         pendingSave: Boolean(nextDeck.code),
       },
       changed: true,
@@ -267,6 +276,12 @@ function reduceWsMessage(
       changed: false,
       effects: { clearSharePending: true, match: msg },
     };
+  }
+
+  if (msg.type === "error" && isTemporaryRoomError(msg.message)) {
+    // The connection retries on its own. Only a long wait needs explaining.
+    if (msg.message !== TOO_MANY_LOOKUPS || state.notice === msg.message) return noOp(state);
+    return { state: { ...state, notice: msg.message }, changed: true, effects: {} };
   }
 
   if (msg.type === "error") {
