@@ -3,7 +3,7 @@
 # already-FINISHED or in-flight submission is never duplicated.
 #
 # Run from the Expo dashboard or:
-# `npx eas-cli@latest workflow:run .eas/workflows/production-submit.yml`
+# `npx eas-cli@latest workflow:run .eas/workflows/production-submit.yml --ref <commit-sha>`
 name: Production submit
 
 on:

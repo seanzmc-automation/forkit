@@ -3,13 +3,14 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, it } from "node:test";
+import { load as parseYaml } from "js-yaml";
 import {
   evaluateSubmissionRetry,
   fetchAllSubmissions,
   isValidBuildId,
   validateBuildForSubmission,
 } from "./check-submission-status.mjs";
-import { prepareReleaseEdits } from "./release-prep.mjs";
+import { formatReleaseChecklist, prepareReleaseEdits } from "./release-prep.mjs";
 import version from "./version.cjs";
 
 const { compareSemver, isGreaterSemver, parseSemver, validateNativeVersionChange } = version;
@@ -188,6 +189,14 @@ describe("prepareReleaseEdits", () => {
     assert.match(res.nextChangelogText, /## 1\.0\.7 — 2026-12-06\n\nBug fixes\.\n\n## 1\.0\.6/);
   });
 
+  it("directs releases to manual GitHub builds with Expo as a fallback", () => {
+    const checklist = formatReleaseChecklist("1.0.8");
+    assert.match(checklist, /GitHub Actions .*Native production builds/);
+    assert.match(checklist, /submission off unless separately authorized/);
+    assert.match(checklist, /Expo is a manual fallback/);
+    assert.doesNotMatch(checklist, /\bgit\s+(?:tag|push)\b|refs\/tags\/|\bpush\b.*\btag\b/i);
+  });
+
   it("does not duplicate an already-archived version in CHANGELOG.md", () => {
     const existing = "# Changelog\n\n## 1.0.7\n\nBug fixes.\n";
     const res = prepareReleaseEdits({
@@ -321,6 +330,12 @@ describe("EAS submission retry guard", () => {
       () => fetchAllSubmissions((_, limit) => Array(limit).fill({}), { maxPages: 2 }),
       /refusing to decide/
     );
+  });
+
+  it("keeps the Expo production build fallback manual-only", () => {
+    const file = path.resolve(import.meta.dirname, "../.eas/workflows/production-builds.yml");
+    const workflow = parseYaml(fs.readFileSync(file, "utf8"));
+    assert.deepEqual(workflow.on, { workflow_dispatch: {} });
   });
 
   it("wires EAS build and submit workflows cleanly without invalid keys", () => {

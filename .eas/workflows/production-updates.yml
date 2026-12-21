@@ -1,9 +1,10 @@
 # Ships JS to installed iOS and Android apps as an over-the-air update on the
 # "production" channel. Triggered manually only — via the Expo dashboard or
-# `npx eas-cli@latest workflow:run .eas/workflows/production-updates.yml` — so
+# `npx eas-cli@latest workflow:run .eas/workflows/production-updates.yml --ref <commit-sha>` — so
 # merging work-in-progress PRs to main neither burns EAS workflow minutes nor
 # ships unreviewed feature changes over the air (Apple Guideline 2.5.2).
-# Its partner, production-builds.yml, makes new binaries on v* release tags.
+# GitHub Actions builds native binaries first. production-builds.yml is the
+# manual Expo fallback. The EAS lookup below can miss GitHub-built binaries.
 #
 # Per platform: publish only if a production build exists for the current
 # native fingerprint (runtimeVersion uses the fingerprint policy, so the

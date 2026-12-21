@@ -58,4 +58,4 @@ npm run test:unit
 - [SECURITY.md](SECURITY.md): how to report security or privacy issues privately
 - [LICENSE](LICENSE): ForkIt code copyright notice (All Rights Reserved, Seanzmc LLC); third-party media notices live in [store/content-rights.md](store/content-rights.md)
 
-Railway deploys the services whose watched files change on `main`. Production mobile builds run on `v*` tags or manual dispatch. Production OTA updates are manual. See [release triggers](docs/release.md#keeping-every-part-current).
+Railway deploys the services whose watched files change on `main`. Start production mobile builds manually in GitHub Actions. Expo is the manual fallback. Production OTA updates are manual. See [release triggers](docs/release.md#keeping-every-part-current).

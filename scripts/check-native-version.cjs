@@ -2,8 +2,8 @@
 // Fails a PR that changes iOS native code (the Expo fingerprint) without
 // bumping the iOS app version in app.json.
 //
-// Tagging a release with a native change makes .eas/workflows/production-builds.yml
-// build and submit new binaries. Once a version is approved, App Store Connect
+// Manual production builds on GitHub Actions and Expo both need a valid
+// store version. Once a version is approved, App Store Connect
 // refuses new builds for it ("The train version '1.0.4' is closed", build 19,
 // 2026-12-02), so the build is wasted and testers never get it. The iOS
 // version is ios.version when set (it overrides the root version), else

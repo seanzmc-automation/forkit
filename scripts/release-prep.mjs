@@ -5,9 +5,8 @@
 // write, all in the working tree for one PR:
 // 1. Validates app.json, store/app-store.md, and CHANGELOG.md before writing.
 // 2. Archives the outgoing version's What's New notes into CHANGELOG.md.
-// 3. Sets "version" and "ios.version" in app.json. Merging that PR and pushing
-//    the v<next> tag builds both apps and sends them to TestFlight and the Play
-//    closed track (fingerprint.config.js puts the version in the native fingerprint).
+// 3. Sets "version" and "ios.version" in app.json. The version is part of
+//    the native fingerprint. Building and submitting are separate manual steps.
 // 4. Renames "## Version <old>" in store/app-store.md, which store.config.js
 //    reads for `npx eas-cli@latest metadata:push --non-interactive`.
 // 5. Prints the commits merged since the last version bump, to write the
@@ -158,18 +157,24 @@ function main() {
   }
   console.log(`\nChanges since ${edits.current} (${lastBump ? lastBump.slice(0, 7) : "unknown"}), app commits only:`);
   console.log(commits.length ? commits.map((c) => `  ${c}`).join("\n") : "  (none found)");
-  console.log(`
+  console.log(formatReleaseChecklist(next));
+}
+
+export function formatReleaseChecklist(next) {
+  return `
 Still to write in this PR (describe what users see, in on-screen words):
   store/app-store.md   Version ${next}: What's New; Promotional text and Keywords if they should change
   store/app-store.md   TestFlight: Beta App Description, What to Test
   store/google-play.md Testing track notes: Release notes (500 chars)
   store/screenshots/   retake if a pictured screen changed (see store/README.md)
 Then: node store/check-lengths.js --fix
-Once the release is authorized, verify the merged release commit on origin/main.
-Set RELEASE_SHA to that commit before triggering production builds and submission.
-  git tag v${next} "\${RELEASE_SHA:?Set RELEASE_SHA first}" && git push origin refs/tags/v${next}
+After merge, verify the approved release commit and version on origin/main.
+For authorized builds, manually run GitHub Actions → Native production builds on main.
+Select only the approved platforms. Leave submission off unless separately authorized.
+Confirm the run commit, platforms and submission setting before production approval.
+Expo is a manual fallback. Check each platform before retrying (docs/release.md).
 After processing, follow "Cutting a release" in docs/release.md for metadata, screenshots,
-previews, TestFlight Friends, Play notes and App Review. Verify the editable version, all media and STORE_COPYRIGHT before uploading.`);
+previews, TestFlight Friends, Play notes and App Review. Verify the editable version, all media and STORE_COPYRIGHT before uploading.`;
 }
 
 const isDirectRun =

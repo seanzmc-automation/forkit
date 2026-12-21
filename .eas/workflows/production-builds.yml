@@ -1,9 +1,9 @@
-# Builds and submits the iOS and Android production binaries when a version tag
-# (v*, e.g. v1.0.7) is pushed, or when run manually from the Expo dashboard or
-# `npx eas-cli@latest workflow:run .eas/workflows/production-builds.yml`
-# (needs the GitHub repo linked to the EAS project:
-# expo.dev → forkit → Project settings → GitHub). Its partner,
-# production-updates.yml, ships manual OTA JS updates.
+# Manual fallback for building and submitting BOTH platforms. Use GitHub
+# Actions (native-builds.yml) first. EAS cannot discover those local builds,
+# so never use this combined workflow after either platform succeeds there.
+# For an approved commit on the linked GitHub repo, run
+# `npx eas-cli@latest workflow:run .eas/workflows/production-builds.yml --ref <commit-sha>`.
+# See docs/release.md for a single platform or a build without submission.
 #
 # Per platform: if no production build exists for the current native
 # fingerprint (new native dependency, Expo SDK bump, app.json/app.config.js
@@ -14,8 +14,7 @@
 # eas.json). Each closed release goes through Google review first. If a matching
 # build already exists, check its prior submissions and retry submit if it has not
 # been successfully submitted or is not already in flight. Otherwise do nothing.
-# Use production-submit.yml to retry a specific build ID by platform without
-# waiting on a tag run.
+# Use production-submit.yml to retry submission for a specific EAS build ID.
 #
 # A started run is never cancelled, so a newer trigger can't kill a build or
 # submit halfway; that is why this is separate from the updates workflow,
@@ -23,12 +22,9 @@
 name: Production builds
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch: {}
 
-# One run at a time across all tags and manual runs: a run waits until the
+# One manual run at a time. A run waits until the
 # previous one has finished its builds and submits, so its "Check for existing
 # build" jobs find them. queue: single keeps only the newest waiting run.
 concurrency:
@@ -50,8 +46,7 @@ jobs:
       platform: android
       profile: production
       fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
-      # A build started by the previous push may still be running; wait for it
-      # instead of starting a duplicate.
+      # Wait for any matching EAS build already in progress.
       wait_for_in_progress: true
 
   get_ios_build:

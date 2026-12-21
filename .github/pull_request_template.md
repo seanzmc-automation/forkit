@@ -17,7 +17,7 @@
 - [ ] Touches the WebSocket protocol (`lib/websocket.ts` and `server/ws.ts` both updated)
 - [ ] Changes files the app server watches (`SERVER_WATCH_PATTERNS` in `.railway/railway.ts`): its deploy drops live sessions
 - [ ] No app code changed under the rule in `CLAUDE.md`. Include `[skip eas]` in the squash subject to exclude this PR from app release notes
-- [ ] Eligible for a manual OTA update (`production-updates.yml`): bug fix or small tweak only. A new or changed feature must ship in a reviewed `v*` store build (Apple guideline 2.5.2)
+- [ ] Eligible for a manual OTA update (`production-updates.yml`): bug fix or small tweak only. A new or changed feature must ship in a reviewed store build (Apple guideline 2.5.2). Use manual GitHub Actions builds first, with Expo as the manual fallback.
 
 ## Privacy and outside services
 
