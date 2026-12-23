@@ -11,6 +11,8 @@
 - [ ] `npm run test:unit`
 - [ ] Ran the app (server + client) for anything user-facing
 
+<!-- Findings and verification (docs/workflow.md). For each finding, link the thread or item, outcome, evidence on the reviewed revision and any open follow-up. Update for the final head. Include only public-safe details. If there are no findings, a short test summary is enough. -->
+
 ## Release impact
 
 - [ ] Touches `app.json`, `app.config.js`, `eas.json`, plugins, native dependencies or `package.json` scripts: checked the version rule in `CLAUDE.md`

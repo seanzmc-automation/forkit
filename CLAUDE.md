@@ -13,6 +13,12 @@ ForkIt is a group food-decision app. Members join a room by six-character code a
 - Use `npx eas-cli@latest`. For production OTA prefer the manual `.eas/workflows/production-updates.yml` workflow. Every direct `eas update` requires `--environment production`.
 - When data collection or destinations change, update `website/templates/privacy-policy.html` and `store/review-and-privacy.md` in the same PR. When renaming labels quoted in the [tester guides](docs/release.md#tester-guides), update both guides in that PR.
 
+### Review findings and merge readiness
+
+- Follow the [review checklist](AGENTS.md#review-guidelines) and [workflow](docs/workflow.md). Reviews and audits are read-only. The implementation owner carries each finding and accepted requirement through to its outcome in the PR or task report.
+- Require [evidence for the current revision](docs/verification.md) before closing a finding. Leave a thread open if evidence or authority to resolve it is missing. An open P0 or P1, any unresolved review thread or a required check that has not passed blocks a merge recommendation and the merge itself.
+- Bring meaningful architecture, behavior, security or release tradeoffs to the project owner before editing. Consult [standing decisions](docs/decisions.md) before reopening a settled question. Merge and release still require explicit authorization.
+
 ## Commands
 
 - Start the app with `npm run server:dev` (Express and WebSocket on port 5000) and `npm start` (Expo). The local server also serves the website. For the website alone, use `npx tsx website/index.ts` on port 5001.
