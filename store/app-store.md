@@ -52,7 +52,7 @@ they are left out here.
 food,restaurant,group,friends,where to eat,what to eat,menu,dish,date night,lunch,recipe,vote,meal
 ```
 
-**Description** [2217 / 4000]
+**Description** [2267 / 4000]
 
 ```
 Can't agree on dinner? Swipe right on recipes or nearby restaurants you'd try. Swipe left to pass. Tap Undo if you change your mind. Start on your own and invite someone when you're ready. No sign-in required.
@@ -74,7 +74,7 @@ Open Friends to share a link or six-character code. Your earlier votes count. A 
 HOW A MATCH WORKS
 At least two people and more than half the group must agree. More than two of you? Invite a group. The match stays hidden until someone taps Everyone’s here, so friends can join late and still count.
 
-For Cook In, agree on one recipe. For Dine Out, like the same restaurant, even if one person picks pad thai and another picks curry. Listen for the bell and watch for confetti. No match? Deal another round.
+For Cook In, agree on one recipe. For Dine Out, like the same restaurant, even if one person picks pad thai and another picks curry. Listen for the bell and watch for confetti. No match? Vote once more on just the ones someone liked, or deal another round.
 
 TIME TO EAT
 A recipe match opens your pick and any instructions it includes. For a real restaurant, get directions, search for delivery or open its Google Maps listing. Call or visit its website when available.
@@ -134,6 +134,7 @@ Pick dinner with friends on iPhone or iPad. Try a collection of your own recipes
 • On iPhone Duo, check the top corners and side toolbar. Save a recipe, like a card and open the device. Check that Your likes still has it. Try a larger system text size on both displays.
 • Tap Invite a group. Join from a browser, refresh the tab and confirm the member count stays the same. Like the same dish on two devices, check that the match stays hidden, then tap Everyone’s here on either one.
 • Send an invite, leave ForkIt closed for 20 minutes, then open the link on another device. Check that the room still opens.
+• Finish a round where each person likes something different, then tap Final round. Check that only those dishes come back.
 • Finish a round with one person away from the app. Check that everyone else can start another.
 • Add a fictional recipe of your own, tap Add to the ForkIt deck and invite a friend. Try Keep private first. Check that sharing requires agreement to the terms and that the second device sees your picked recipe with the ForkIt ones and none of your other saved recipes.
 • Open Report or block in Friends or on a personal recipe match. Check that you can cancel without sending a report. In a test group, choose Block author and leave. Try another invitation with a personal recipe from that device and confirm the recipe stays hidden.

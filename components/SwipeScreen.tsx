@@ -657,14 +657,14 @@ export function SwipeScreen({
     AccessibilityInfo.announceForAccessibility(next ? "Sounds muted" : "Sounds on");
     void Haptics.selectionAsync();
   }
-  function newRound() {
+  function newRound(final = false) {
     if (!deck.code) {
       switchDeck(deck.shortlist
         ? { ...deck, dishes: shuffleRecipes(deck.dishes), dishIndex: 0, history: [], round: deck.round + 1 }
         : cookDeck());
       return;
     }
-    if (room.send({ type: "new_round" })) dispatchRoom({ type: "set_loading_round", loading: true });
+    if (room.send({ type: "new_round", ...(final ? { final } : {}) })) dispatchRoom({ type: "set_loading_round", loading: true });
     else room.retry();
   }
   function viewDetails(item: Dish) {
@@ -683,6 +683,8 @@ export function SwipeScreen({
   const matchReady = deck.shared && !lost && !!deck.session?.matchReady;
   const everyoneDone = complete && !matchReady && everyoneFinished(deck, userId, cards.length);
   const someAway = members.some((m) => m.away);
+  const finalReady = everyoneDone && !lost && !!deck.session?.finalReady;
+  const finalRound = !!deck.session?.finalRound;
   const canDeal = !deck.shared || everyoneDone;
   const { mealLabel, radiusLabel } = diningLabels(settings);
   const cook = deck.mode === "cook-in";
@@ -884,7 +886,7 @@ export function SwipeScreen({
               ) : (
                 <>
                   <Text style={s.title}>
-                    {matchReady ? "You have a match!" : deck.shared && everyoneDone ? "No match yet" : "All caught up"}
+                    {matchReady ? "You have a match!" : deck.shared && everyoneDone ? finalRound ? "Still no match" : "No match yet" : "All caught up"}
                   </Text>
                   {deck.shared && (
                     <Text style={s.hint}>
@@ -894,6 +896,8 @@ export function SwipeScreen({
                         ? expected
                           ? `${members.length} of ${expected} joined. A match needs ${likesNeeded(members.length, expected)} likes.`
                           : "Your votes are ready for a friend to join."
+                        : finalReady
+                          ? "Settle it with a final round. Everyone votes again on just the ones someone liked."
                         : everyoneDone
                           ? someAway
                             ? "Everyone here has finished. Anyone away can join the next round."
@@ -904,10 +908,11 @@ export function SwipeScreen({
                   {(matchReady || (deck.shared && !!expected && stillJoining && members.length > 1)) && (
                     <SheetButton primary label="Everyone’s here" disabled={!connected} onPress={everyoneHere} />
                   )}
+                  {finalReady && <SheetButton primary label="Final round" disabled={!connected} onPress={() => newRound(true)} />}
                   {canDeal && !lost && (
                     <SheetButton
                       label={cook || deck.session?.sample ? "Shuffle again" : "Find new places"}
-                      onPress={newRound}
+                      onPress={() => newRound()}
                     />
                   )}
                   {deck.shared && stillJoining && (
@@ -1041,7 +1046,7 @@ export function SwipeScreen({
         {(!sideBar || deck.shared) && <View pointerEvents={tour ? "none" : "auto"} aria-hidden={!!tour} style={s.footer}>
           {deck.shared && cards.length > 0 && (
             <Text style={s.hint}>
-              {deck.round > 1 ? "Round " + deck.round + " · " : ""}
+              {finalRound ? "Final round · " : deck.round > 1 ? "Round " + deck.round + " · " : ""}
               {count}/{cards.length} {unit}{cards.length !== 1 && (unit === "dish" ? "es" : "s")}
             </Text>
           )}

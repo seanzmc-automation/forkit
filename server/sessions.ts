@@ -4,7 +4,7 @@ import type { Deck, Dish, Meal, SampleReason, SessionMode } from "../lib/food-da
 import { pickUnusedAlias } from "../shared/aliases";
 import { MAX_MEMBER_TOKENS_PER_SESSION } from "./limits";
 import { encodeDeck } from "../shared/menu-deck";
-import { checkForMatch, matchReady } from "./matching";
+import { checkForMatch, finalRoundReady, matchReady } from "./matching";
 import type { RoundSearch } from "./places";
 import { sendMatchPush, type PushTarget } from "./push";
 
@@ -66,11 +66,15 @@ export interface Session {
   gathering?: boolean;
   // Whether members were last told a match is waiting.
   readyShown?: boolean;
+  // Whether members were last told they can have a final round.
+  finalShown?: boolean;
   shortlist?: boolean;
   // Internal only. Stays with the original publisher when host duties move.
   recipeAuthor?: string;
   members: Map<string, SessionMember>;
   dishes: Dish[];
+  // Set only during a final round: the whole deck its cards came from.
+  fullDishes?: Dish[];
   status: "lobby" | "swiping" | "matched";
   mode: SessionMode;
   meal?: Meal;
@@ -212,6 +216,8 @@ export function getSessionState(session: Session) {
     expectedCount: session.expectedCount ?? null,
     gathering: !!session.gathering,
     matchReady: matchReady(session),
+    finalRound: !!session.fullDishes,
+    finalReady: finalRoundReady(session),
     shortlist: session.shortlist,
     status: session.status,
     mode: session.mode,
@@ -297,7 +303,8 @@ export function announceMatch(session: Session) {
 }
 
 // Call after anything that can change the outcome. Announces a match, or tells
-// a gathering room that it gained or lost one without saying which dish.
+// members that one is waiting or that a final round is possible, without saying
+// which dishes.
 export function settleVotes(session: Session) {
   if (session.status !== "swiping" || session.refreshing) return;
   if (checkForMatch(session)) {
@@ -305,8 +312,10 @@ export function settleVotes(session: Session) {
     return;
   }
   const ready = matchReady(session);
-  if (ready === !!session.readyShown) return;
+  const final = finalRoundReady(session);
+  if (ready === !!session.readyShown && final === !!session.finalShown) return;
   session.readyShown = ready;
+  session.finalShown = final;
   // A snapshot also reaches older clients without a new message type.
   broadcastToSession(session, { type: "member_joined", session: getSessionState(session) });
 }

@@ -19,6 +19,11 @@ export type SessionState = {
   // matchReady says one is waiting, never which. Absent from older servers.
   gathering?: boolean;
   matchReady?: boolean;
+  // finalReady: this round ended with no match but someone liked something, so
+  // new_round can ask for a final one. finalRound: this round is it. Both
+  // absent from older servers.
+  finalReady?: boolean;
+  finalRound?: boolean;
   shortlist?: boolean;
   status: "lobby" | "swiping" | "matched";
   mode: SessionMode;
@@ -59,7 +64,8 @@ export type SessionState = {
 // false for "Everyone's here", which also clears an exact size), set_group_size
 // (host only, sent by 1.0.9 test builds), swipe and undo (each with its round, so a vote on an
 // earlier round's deck is dropped), new_round (once everyone who isn't away has
-// swiped through with no match), leave (left the room on purpose, so the server drops the
+// swiped through with no match; with final: true, only the cards someone liked
+// come back), leave (left the room on purpose, so the server drops the
 // member at once instead of keeping them as away), ping. Received by the client:
 export type WsMessage = RoomMessage<Dish[]>;
 type RoomMessage<DeckPayload> =

@@ -10,7 +10,7 @@ import {
   recipeSafetyLimiter,
   sessionCreateLimiter,
 } from "./limits";
-import { dealDeck, mealTime } from "./matching";
+import { dealDeck, mealTime, wholeDeck } from "./matching";
 import { fetchNearbyRestaurants, logIntegrations, MAX_RADIUS_METERS } from "./places";
 import {
   canReopenPersonalMatch,
@@ -296,7 +296,7 @@ export async function registerRoutes(
       return res.sendStatus(403);
     }
     if (action === "block") return res.json({ blockKey: blockKey(room.recipeAuthor) });
-    const dish = room.dishes.find(d => d.id === dishId);
+    const dish = wholeDeck(room).find(d => d.id === dishId);
     if (!moderation) return res.sendStatus(503);
     if (action !== "report" || !dish || !moderation.report(room.recipeAuthor, dish, reason))
       return res.sendStatus(400);

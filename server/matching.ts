@@ -15,6 +15,8 @@ export interface MatchableSession {
   gathering?: boolean;
   deck?: Deck;
   dishes: Dish[];
+  // The whole deck, kept while a final round deals only part of it.
+  fullDishes?: Dish[];
   members: Map<string, MatchableMember>;
   status: "lobby" | "swiping" | "matched";
   matchedRestaurant?: string;
@@ -126,6 +128,43 @@ export function roundFinished(session: MatchableSession): boolean {
     here.length > 0 &&
     session.members.size >= (session.expectedCount ?? 1) &&
     here.every((m) => Object.keys(replayedSwipes(session, m.swipes)).length === cards)
+  );
+}
+
+// Everything in play in the room, including cards a final round leaves out for
+// now. Rules about what a room contains must use this, not the current cards.
+export function wholeDeck(session: { dishes: Dish[]; fullDishes?: Dish[] }): Dish[] {
+  return session.fullDishes ?? session.dishes;
+}
+
+// Short enough to settle dinner, long enough for a big group's favorites.
+export const FINAL_ROUND_CARDS = 8;
+
+// The cards at least one member liked, the most liked first when there are too
+// many. A place keeps all its dishes, as it had on its card. Dealt in a shuffled
+// order, so the deck doesn't say which ones are ahead.
+export function finalRoundDishes(session: Pick<MatchableSession, "deck" | "dishes" | "members">): Dish[] {
+  const members = [...session.members.values()];
+  const cards = groupCards(session.dishes, session.deck === "dishes")
+    .map((dishes) => ({
+      dishes,
+      likes: members.filter((m) => dishes.some((dish) => m.swipes[dish.id] === "like")).length,
+    }))
+    .filter((card) => card.likes > 0);
+  const kept = pickRandom(cards, cards.length)
+    .sort((a, b) => b.likes - a.likes)
+    .slice(0, FINAL_ROUND_CARDS);
+  return dealDeck(kept.flatMap((card) => card.dishes), session.deck);
+}
+
+// Whether a round that ended without a match can go to a final one. A final
+// round never leads to another, or the same few cards could come up forever.
+export function finalRoundReady(session: MatchableSession): boolean {
+  return (
+    !session.fullDishes &&
+    session.members.size > 1 &&
+    roundFinished(session) &&
+    [...session.members.values()].some((m) => Object.values(m.swipes).includes("like"))
   );
 }
 
