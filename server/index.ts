@@ -191,6 +191,7 @@ function configureExpoAndLanding(
     const appHref = code ? `forkit://join/${code}` : "forkit://join";
     const html = joinTemplate
       .replace(/APP_NAME_PLACEHOLDER/g, () => escapeHtml(appName))
+      .replace(/BASE_URL_PLACEHOLDER/g, () => escapeHtml(publicOrigin.origin))
       .replace(/CODE_PLACEHOLDER/g, code)
       .replace(/APP_LINK_HREF_PLACEHOLDER/g, appHref)
       .replace("BROWSER_LINK_PLACEHOLDER", browserReady && valid

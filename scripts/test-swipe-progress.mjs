@@ -73,10 +73,16 @@ async function checkInviteAfterSwiping() {
     assert.ok(fragmentHtml.includes('href="/swipe"'));
     assert.ok(fragmentHtml.includes("/api/sessions/lookup"));
     assert.ok(!fragmentHtml.includes(code));
+    const preview = fragmentHtml.match(/property="og:image" content="(https?:\/\/[^"]+)"/);
+    assert.ok(preview, "The invite link preview needs a full image address");
+    const image = await fetch(origin + new URL(preview[1]).pathname, { method: "HEAD", signal });
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get("content-type"), "image/jpeg");
 
     const invitation = await fetch(origin + "/join/" + code, { signal });
     const html = await invitation.text();
     assert.ok(html.includes("forkit://join/" + code));
+    assert.ok(html.match(/<meta [^>]*>/g).every(tag => !tag.includes(code) && !tag.includes("PLACEHOLDER")));
     assert.ok(html.includes('href="/swipe"'));
     const browser = await fetch(origin + "/swipe", { signal });
     assert.equal(browser.status, 200);
