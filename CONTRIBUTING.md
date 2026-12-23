@@ -28,7 +28,7 @@ rights to use the change, and the owner may instead re-implement the idea.
    npm run lint
    npm run test:unit
    ```
-4. Push only your task branch, open a PR to `main` and fill in the PR template.
+4. Agents follow the [robot publishing rule](CLAUDE.md#rules-for-every-coding-agent) from a linked task worktree. Push only your task branch, open a PR to `main` and fill in the PR template.
 5. Wait for [CI](.github/workflows/ci.yml) to pass on the current head. Follow the [review workflow](docs/workflow.md#before-merge) and record [verification evidence](docs/verification.md) for each finding before recommending a merge.
 6. Squash-merge when authorized. Railway deploys the services whose watched inputs changed. Production mobile builds and OTA updates have [separate triggers](docs/release.md#keeping-every-part-current).
 
