@@ -80,6 +80,10 @@ describe("Dine Out artwork (#140)", () => {
     assert.equal(failed.photo, undefined);
     assert.equal(failed.illustration?.key, "bk-whopper");
     assert.match(failed.description, /AI illustration/);
+    // A photo of the chain's own item needs its credit on every screen.
+    const credited = { ...exact, photoCredit: { author: "Example", license: "CC BY", pageUrl: "https://example.org" } };
+    assert.equal(dishPhoto(credited), exact.image);
+    assert.doesNotMatch(dishImagePlan(credited).description ?? "", /AI illustration/);
     const example = {
       ...bk, menuSource: undefined, suggested: true, image: "/assets/dishes/pad-thai.jpg?v=1",
       photoCredit: { author: "Example", license: "CC BY", pageUrl: "https://example.org" },

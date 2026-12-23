@@ -12,17 +12,17 @@
 
 import type { Meal } from "../lib/food-data";
 import { sameChain } from "./chain-menus";
+import { chainPhotoFor, chainPhotoKey, type DishPhoto } from "./dish-photos";
 
 export interface CuratedDish {
   name: string;
   breakfast?: boolean;
-  // A versioned filename in assets/dishes/approved, only with recorded
-  // permission to distribute that exact item's photo. None enabled yet.
-  approvedPhoto?: string;
+  // A freely licensed photo of this chain's own item (see chain-photos.json).
+  photo?: DishPhoto;
 }
 
-const d = (name: string, approvedPhoto?: string): CuratedDish => ({ name, approvedPhoto });
-const b = (name: string, approvedPhoto?: string): CuratedDish => ({ name, approvedPhoto, breakfast: true });
+const d = (name: string): CuratedDish => ({ name });
+const b = (name: string): CuratedDish => ({ name, breakfast: true });
 
 // Each chain's names as Google tends to give them; a place matches when its
 // name equals one or extends it ("Chili's Grill & Bar" -> "Chili's").
@@ -86,7 +86,7 @@ const CHAINS: { names: string[]; dishes: CuratedDish[] }[] = [
   {
     names: ["Burger King"],
     dishes: [
-      d("Whopper"),
+      d("Whopper with Cheese"),
       d("Bacon King"),
       d("Original Chicken Sandwich"),
       d("Impossible Whopper"),
@@ -674,10 +674,19 @@ function pickRandom<T>(items: T[], count: number): T[] {
 
 // A few of this chain's dishes for the meal; [] when the chain is on the
 // list but serves nothing for it (no breakfast at Olive Garden), and null
-// when it isn't on the list at all.
+// when it isn't on the list at all. Items with a real photo go first, so a
+// chain shows illustrations or table art only once its photos run out.
 export function curatedChainDishes(placeName: string, meal: Meal): CuratedDish[] | null {
   const chain = CHAINS.find((c) => c.names.some((n) => sameChain(n, placeName)));
   if (!chain) return null;
-  const forMeal = chain.dishes.filter((dish) => !!dish.breakfast === (meal === "breakfast"));
-  return pickRandom(forMeal, DISHES_PER_PLACE);
+  const forMeal = chain.dishes
+    .filter((dish) => !!dish.breakfast === (meal === "breakfast"))
+    .map((dish) => ({ ...dish, photo: chainPhotoFor(chain.names[0], dish.name) }));
+  const pictured = pickRandom(forMeal.filter((dish) => dish.photo), DISHES_PER_PLACE);
+  const rest = pickRandom(forMeal.filter((dish) => !dish.photo), DISHES_PER_PLACE - pictured.length);
+  return [...pictured, ...rest];
 }
+
+// Every photo key a chain on the list could use, for checking the manifest.
+export const curatedChainKeys = () =>
+  new Set(CHAINS.flatMap((chain) => chain.dishes.map((dish) => chainPhotoKey(chain.names[0], dish.name))));

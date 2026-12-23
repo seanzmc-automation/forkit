@@ -3,7 +3,7 @@ import { shuffleDishes } from "../lib/food-data";
 import { chainMenusEnabled, fetchChainDishes, type ChainDish } from "./chain-menus";
 import { alsoServes, CUISINE_DISHES, type SuggestedDish } from "./cuisine-dishes";
 import { curatedChainDishes } from "./curated-chains";
-import { examplePhotoFor, type DishPhoto } from "./dish-photos";
+import { examplePhotoFor, secondPhotoFor, type DishPhoto } from "./dish-photos";
 import { acquirePlacesSlot } from "./limits";
 import { dealDeck, openAt, pickRandom, wholeDeck, type OpeningPeriod } from "./matching";
 import { fetchPopularDishes, menuGroundingEnabled, type GroundedMenu } from "./menu-grounding";
@@ -88,25 +88,38 @@ const MORNING_TYPES = new Set(["breakfast_restaurant", "brunch_restaurant", "caf
 const typeServes = (type: string, meal: Meal) => MORNING_TYPES.has(type) === (meal === "breakfast");
 
 // Suggested dishes for every place in a deck, given each one's cuisine list.
-// No dish, and so no example photo, is dealt twice. Everyone gets a first dish
-// (the one a restaurant card opens on) before anyone gets a second. A place
-// whose cuisine has run out gets one repeat, marked to show no photo.
+// Every place gets its full three, a first (the one a restaurant card opens
+// on) before anyone gets a second. A place takes what nobody else has: its own
+// cuisine's dishes, then related ones, then a second photo of a dish. Only
+// when all of those have run out does it repeat a dish without a photo, so one
+// example photo never appears on two restaurants.
 const SUGGESTIONS_PER_PLACE = 3;
-export function dealSuggestions(pools: SuggestedDish[][]): (SuggestedDish & { repeat?: boolean })[][] {
+type DealtDish = SuggestedDish & { photo?: DishPhoto };
+export function dealSuggestions(pools: SuggestedDish[][]): DealtDish[][] {
   const used = new Set<string>();
-  const dealt: (SuggestedDish & { repeat?: boolean })[][] = pools.map(() => []);
+  const dealt: DealtDish[][] = pools.map(() => []);
   // The shortest lists choose first: they have the fewest ways around a clash.
   const order = pools.map((_, i) => i).sort((a, b) => pools[a].length - pools[b].length);
-  const give = (i: number, from: SuggestedDish[]) => {
-    const [pick] = pickRandom(from.filter((dish) => !used.has(dish.name)), 1);
-    if (!pick) return;
-    used.add(pick.name);
+  const withPhoto = (from: SuggestedDish[], photoFor: (name: string) => DishPhoto | undefined) =>
+    from.map((dish) => ({ ...dish, photo: photoFor(dish.name) }));
+  const give = (i: number, from: DealtDish[]) => {
+    const fresh = from.filter(({ name, photo }) =>
+      photo && !used.has(photo.file) && dealt[i].every((dish) => dish.name !== name));
+    const [pick] = pickRandom(fresh, 1);
+    if (!pick) return false;
+    used.add(pick.photo!.file);
     dealt[i].push(pick);
+    return true;
   };
-  for (const i of order) give(i, pools[i]);
-  for (const i of order) if (!dealt[i].length) give(i, alsoServes(pools[i]));
-  for (let turn = 1; turn < SUGGESTIONS_PER_PLACE; turn++) for (const i of order) give(i, pools[i]);
-  for (const i of order) if (!dealt[i].length) dealt[i].push({ ...pickRandom(pools[i], 1)[0], repeat: true });
+  for (let turn = 0; turn < SUGGESTIONS_PER_PLACE; turn++) {
+    const stillShort = order.filter((i) => !give(i, withPhoto(pools[i], examplePhotoFor)));
+    for (const i of stillShort) {
+      if (give(i, withPhoto(alsoServes(pools[i]), examplePhotoFor))) continue;
+      if (give(i, withPhoto(pools[i], secondPhotoFor))) continue;
+      const rest = pools[i].filter(({ name }) => dealt[i].every((dish) => dish.name !== name));
+      dealt[i].push(...pickRandom(rest, 1));
+    }
+  }
   return dealt;
 }
 
@@ -148,16 +161,12 @@ export function suggestedDishesFor(
 
 // An example photo of the dish and the credit its license requires.
 function exampleImage(example: DishPhoto) {
-  return {
-    image: `/assets/${example.file}?v=${example.version}`,
-    photoCredit: {
-      author: example.author,
-      license: example.license,
-      licenseUrl: example.licenseUrl,
-      pageUrl: example.pageUrl,
-    },
-  };
+  return { image: `/assets/${example.file}?v=${example.version}`, photoCredit: creditFor(example) };
 }
+
+const creditFor = ({ author, license, licenseUrl, pageUrl, cropped }: DishPhoto) => ({
+  author, license, licenseUrl, pageUrl, ...(cropped ? { cropped } : {}),
+});
 
 /**
  * Sanitizes third-party place attributions while preserving provider text.
@@ -192,7 +201,8 @@ export function logIntegrations() {
 function curatedMenu(name: string, meal: Meal) {
   return curatedChainDishes(name, meal)?.map(item => ({
     name: item.name, breakfast: !!item.breakfast, source: "curated" as const,
-    image: item.approvedPhoto ? `/assets/dishes/approved/${item.approvedPhoto}` : null,
+    image: item.photo ? `/assets/${item.photo.file}` : null,
+    photo: item.photo,
   }));
 }
 
@@ -440,7 +450,8 @@ async function searchBatch(
             description: "",
             menuSource: item.source,
           };
-          return item.image ? { ...dish, image: item.image } : withMenuArtwork(dish);
+          if (!item.image) return withMenuArtwork(dish);
+          return { ...dish, image: item.image, ...(item.photo ? { photoCredit: creditFor(item.photo) } : {}) };
         }) });
         continue;
       }
@@ -453,10 +464,10 @@ async function searchBatch(
         dishes.push(...ready);
         continue;
       }
-      const selected: (SuggestedDish & { repeat?: boolean })[] = pool ? suggested.shift()! : menu!.dishes;
+      const selected: DealtDish[] = pool ? suggested.shift()! : menu!.dishes;
       selected.forEach((item, di) => {
         // Licensed examples belong only to explicitly labeled suggestions.
-        const example = menu || item.repeat ? undefined : examplePhotoFor(item.name);
+        const example = menu ? undefined : item.photo;
         const dish = {
           ...shared,
           id: `${shared.placeId}_${di}`,

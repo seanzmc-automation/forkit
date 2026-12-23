@@ -26,7 +26,8 @@ Swipe right on dinner
 content?" → **Yes**, and "I have the necessary rights". The app shows
 restaurant data from Google Places with attribution in the app. Dine Out uses
 ForkIt artwork, including labeled AI illustrations of selected menu items.
-Example dish photos from Wikimedia Commons carry their CC credits on each card.
+Photos of chain menu items and example dishes come from Wikimedia Commons and
+carry their CC credits on each card.
 The host accepts the sharing terms before inviting others to vote on personal recipes. Link imports exclude publisher images.
 Cook In and sample restaurant stock photos use the Unsplash License (see
 [content-rights.md](content-rights.md)). Gemini Maps grounding and spoonacular
