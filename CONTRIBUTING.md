@@ -29,7 +29,7 @@ rights to use the change, and the owner may instead re-implement the idea.
    npm run test:unit
    ```
 4. Push only your task branch, open a PR to `main` and fill in the PR template.
-5. Wait for [CI](.github/workflows/ci.yml) to pass. It runs the local checks plus store, server, website, Expo and native-version checks.
+5. Wait for [CI](.github/workflows/ci.yml) to pass on the current head. Follow the [review workflow](docs/workflow.md#before-merge) and record [verification evidence](docs/verification.md) for each finding before recommending a merge.
 6. Squash-merge when authorized. Railway deploys the services whose watched inputs changed. Production mobile builds and OTA updates have [separate triggers](docs/release.md#keeping-every-part-current).
 
 ## Expo config guard
@@ -42,7 +42,5 @@ CI checks the generated settings with `npx expo config --type introspect`.
 
 ## Repo settings (maintainer, one time)
 
-In GitHub → Settings → Branches, add a rule for `main`: require a pull request,
-require the `CI / check`, `CI / expo-config` and `CI / native-version` status checks, require branches to be up to date.
+In GitHub → Settings → Branches, keep the rule for `main` enforced for administrators. Require a pull request, an up-to-date branch, resolution of all review conversations and passing `CI / check`, `CI / expo-config` and `CI / native-version` checks.
 The `native-version` job requires matching, nondecreasing `version` and `ios.version` in `app.json`. An iOS fingerprint change requires a bump unless `same-version-build` applies to a version still awaiting Apple approval.
-Administrator bypass (`enforce_admins: false`) is kept only for emergency fixes; normal changes still land via a green PR.
