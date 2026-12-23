@@ -24,7 +24,6 @@ export async function createDeck(body: object): Promise<CreatedRoom> {
 }
 
 export async function shareRecipes(deck: DeckState, consent: boolean) {
-  const expectedCount = deck.plannedCount ?? null;
   const ids = deck.dishes.map(dish => dish.id);
   const privateCards = deck.dishes.filter(dish => dish.notes);
   if (privateCards.length && (!consent || !deck.shortlist))
@@ -44,7 +43,7 @@ export async function shareRecipes(deck: DeckState, consent: boolean) {
       throw new Error("Personal recipe sharing is paused. You can still invite friends to vote on ForkIt recipes.");
   }
   const safety = privateCards.length ? { recipeTerms: RECIPE_TERMS, recipePublisher: await recipePublisher() } : {};
-  const room = await createDeck({ mode: "cook-in", expectedCount, ...selection, ...safety }).catch(error => {
+  const room = await createDeck({ mode: "cook-in", ...selection, ...safety }).catch(error => {
     if (privateCards.length && error instanceof Error) {
       // The server names the recipe and the part to edit.
       if (error.message.startsWith("422:")) throw new Error(JSON.parse(error.message.slice(4)).error);
@@ -52,8 +51,6 @@ export async function shareRecipes(deck: DeckState, consent: boolean) {
     }
     throw error;
   });
-  if (expectedCount && room.session.expectedCount !== expectedCount)
-    throw new Error("This server doesn’t support planned groups yet. Choose Automatic or try again later.");
   if (deck.shortlist && (!room.session.shortlist || room.dishes.length !== ids.length ||
       room.dishes.some((dish, i) => dish.id !== ids[i])))
     throw new Error("This server can’t open this exact shortlist yet. Your local picks are safe.");

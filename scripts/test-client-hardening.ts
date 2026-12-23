@@ -16,7 +16,7 @@ import {
   PENDING_LEAVE_RETRY_DELAYS_MS,
   PENDING_LEAVE_TTL_MS,
 } from "../lib/pending-leaves-logic";
-import { sampleRoomNoticeText } from "../lib/sample-notice";
+import { keptPlacesNotice, sampleRoomNoticeText } from "../lib/sample-notice";
 import type { Dish, SampleReason } from "../lib/food-data";
 import { dishImagePlan, dishPhoto } from "../lib/dish-images";
 import { artPath, ILLUSTRATIONS, menuArtwork, withMenuArtwork } from "../shared/menu-art";
@@ -401,6 +401,18 @@ describe("client-side URL and phone validation (#18)", () => {
 });
 
 describe("sample room notice copy (N3 client)", () => {
+  it("keeps real restaurants on screen when a new search falls back to samples", () => {
+    const real = { mode: "dine-out", dishes: [{}], session: {} };
+    assert.match(keptPlacesNotice(real, "busy", false) ?? "", /few minutes.*still here/);
+    for (const reason of ["closed", "no-menu", "lookup-failed", "no-restaurants", "no-location"] as const)
+      assert.match(keptPlacesNotice(real, reason, false) ?? "", /Your current places are still here\.$/);
+    assert.equal(keptPlacesNotice(real, undefined, false), undefined, "the search worked");
+    assert.equal(keptPlacesNotice(real, "examples", true), undefined, "samples were requested");
+    assert.equal(keptPlacesNotice({ ...real, dishes: [] }, "busy", false), undefined);
+    assert.equal(keptPlacesNotice({ ...real, mode: "cook-in" }, "busy", false), undefined);
+    assert.equal(keptPlacesNotice({ ...real, session: { sample: "busy" } }, "busy", false), undefined);
+  });
+
   it("renders dedicated copy for busy, lookup-failed, no-restaurants, and no-location", () => {
     const busy = sampleRoomNoticeText("busy", true);
     assert.match(busy, /Restaurant search is busy/);

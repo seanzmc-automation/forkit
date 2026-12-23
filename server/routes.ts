@@ -15,6 +15,7 @@ import { fetchNearbyRestaurants, logIntegrations, MAX_RADIUS_METERS } from "./pl
 import {
   canReopenPersonalMatch,
   cleanupStaleSessions,
+  dropEmptiestSession,
   generateCode,
   getPublicSessionSummary,
   getSessionState,
@@ -103,6 +104,7 @@ export async function registerRoutes(
     }
     if (sessions.size >= MAX_ACTIVE_SESSIONS) {
       cleanupStaleSessions();
+      if (sessions.size >= MAX_ACTIVE_SESSIONS) dropEmptiestSession();
       if (sessions.size >= MAX_ACTIVE_SESSIONS) {
         return res.status(503).json({ error: "Server is busy. Please try again in a moment." });
       }

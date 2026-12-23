@@ -58,6 +58,9 @@ import { safeGoogleMapsUrl, safeHttpsUrl, safeTelUrl, safeWebUrl } from "../shar
 import {
   assignMemberAlias,
   canReopenPersonalMatch,
+  cleanupStaleSessions,
+  dropEmptiestSession,
+  endAway,
   generateCode,
   getPublicSessionSummary,
   isValidReconnectToken,
@@ -65,7 +68,10 @@ import {
   reconnectTokensMatch,
   rememberMemberToken,
   removeMember,
+  renewAway,
   rerollMemberAlias,
+  sessions,
+  startAway,
   type Session,
   type SessionMember,
 } from "../server/sessions";
@@ -627,6 +633,80 @@ describe("room codes, failed lookup budget, summary, and member tokens (#17, #22
     leaveSession(session, "away-expired");
     assert.equal(session.pushTokens.has("away-expired"), false);
     assert.equal(session.memberTokens.has("away-expired"), true);
+  });
+});
+
+describe("rooms nobody is using right now", () => {
+  function openRoom(code: string, ids: string[], idleMs = 0): Session {
+    const session = {
+      code, hostId: ids[0] ?? "", status: "swiping", mode: "cook-in", dishes: [], round: 1,
+      members: new Map(), pushTokens: new Map(), memberTokens: new Map(), seenPlaces: new Set<string>(),
+      createdAt: Date.now(), lastActive: Date.now() - idleMs,
+    } as unknown as Session;
+    for (const id of ids) {
+      session.members.set(id, {
+        id, name: id, ws: { readyState: 3, send() {} } as unknown as SessionMember["ws"],
+        supportsSwipeCounts: true, supportsGathering: true, swipes: { r1: "like" },
+      });
+    }
+    sessions.set(code, session);
+    return session;
+  }
+  after(() => {
+    for (const session of sessions.values()) session.members.forEach((m) => clearTimeout(m.awayTimer));
+    sessions.clear();
+  });
+
+  it("keeps an invite working after its sender has been away past the grace period", () => {
+    const session = openRoom("KEEP01", ["host"]);
+    const host = session.members.get("host")!;
+    startAway(session, host);
+    endAway(session, host);
+    assert.equal(sessions.get("KEEP01"), session);
+    assert.deepEqual(host.swipes, { r1: "like" });
+
+    // A friend opens the link. The sender gets a fresh grace period, then goes.
+    session.members.set("friend", { ...host, id: "friend", awayTimer: undefined, graceOver: false });
+    renewAway(session);
+    assert.equal(host.graceOver, false);
+    endAway(session, host);
+    assert.equal(session.members.has("host"), false);
+    assert.equal(session.hostId, "friend");
+  });
+
+  it("still closes the room when the last person leaves on purpose or an hour passes", () => {
+    leaveSession(openRoom("LEFT01", ["host"]), "host");
+    assert.equal(sessions.has("LEFT01"), false);
+    const stale = openRoom("STALE1", ["host"], 61 * 60_000);
+    startAway(stale, stale.members.get("host")!);
+    cleanupStaleSessions();
+    assert.equal(sessions.has("STALE1"), false);
+  });
+
+  it("gives up only the longest-empty unmatched room when the server is full", () => {
+    sessions.clear();
+    const away = (session: Session) => session.members.forEach((m) => startAway(session, m));
+    away(openRoom("RECENT", ["a"], 5 * 60_000));
+    away(openRoom("OLDER1", ["a"], 40 * 60_000));
+    away(openRoom("OLD001", ["a"], 20 * 60_000));
+    openRoom("INUSE1", ["a"], 50 * 60_000);
+    const matched = openRoom("MATCH1", ["a"], 55 * 60_000);
+    matched.status = "matched";
+    away(matched);
+    dropEmptiestSession();
+    assert.deepEqual([...sessions.keys()], ["RECENT", "OLD001", "INUSE1", "MATCH1"]);
+    dropEmptiestSession();
+    dropEmptiestSession();
+    assert.deepEqual([...sessions.keys()], ["RECENT", "INUSE1", "MATCH1"]);
+  });
+
+  it("stops holding matches once only older apps are left", () => {
+    const session = openRoom("OLDAPP", ["host", "old"]);
+    session.members.get("old")!.supportsGathering = false;
+    session.gathering = true;
+    session.members.get("host")!.awayTimer = setTimeout(() => {}, 0);
+    removeMember(session, "host");
+    assert.equal(session.gathering, false);
   });
 });
 

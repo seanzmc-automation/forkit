@@ -172,7 +172,7 @@
       <h2>How long it is kept</h2>
       <p>
         Session data — assigned room aliases, swipes, notification tokens, the search
-        location, group size, shared recipes and the generated dish list — is
+        location, group settings, shared recipes and the generated dish list — is
         held in the server's memory for the length of the session. Reports are handled separately.
         Choosing Leave group removes you and your notification token from the
         room as soon as the request reaches our server, so you will not receive a
@@ -181,8 +181,10 @@
         device-only storage for up to 65 minutes and retry it automatically
         without placing the room code in the request URL. Leaving or backgrounding the app
         without choosing Leave group keeps you in the room as away for 15
-        minutes and keeps your token for that session so you still hear about a
-        match. The room itself is deleted when the last person is gone, when the
+        minutes, or for as long as the room lasts if nobody else is there, so an
+        invitation you sent still works. It keeps your token for that session so
+        you still hear about a
+        match. The room itself is deleted when the last person leaves, when the
         server restarts, or after an hour with no activity, whichever comes
         first. A room that found a match stays until that hour is up, so people
         coming back still get the result. There is no

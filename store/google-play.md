@@ -20,7 +20,7 @@ ForkIt: Swipe to Decide
 Vote on your recipes or nearby restaurants with friends. No sign-in needed.
 ```
 
-**Full description** [2238 / 4000]
+**Full description** [2217 / 4000]
 
 Play's metadata policy frowns on all-caps text, so this is the App Store
 text with sentence-case headings.
@@ -43,7 +43,7 @@ Invite your group
 Open Friends to share a link or six-character code. Your earlier votes count. A friend can open the app or choose Swipe in browser from the invitation page. Everyone gets the same choices and a food alias. You can see who has voted without seeing their picks.
 
 How a match works
-At least two people and more than half the group must agree. Expecting four? Set Group size to four before inviting. It takes three likes, even if only two people have joined so far. If more people join, everyone counts.
+At least two people and more than half the group must agree. More than two of you? Invite a group. The match stays hidden until someone taps Everyone’s here, so friends can join late and still count.
 
 For Cook In, agree on one recipe. For Dine Out, like the same restaurant, even if one person picks pad thai and another picks curry. Listen for the bell and watch for confetti. No match? Deal another round.
 
@@ -103,10 +103,10 @@ Use the en-US text for the matching release only. These [Play release notes](htt
 Save your favorite recipes on this device, organize them into collections and swipe on just the meals you picked. Expecting four people? Set Group size to four before inviting so it takes three likes to decide. Your first swipe counts. Switch between Cook In and Dine Out with a slide.
 ```
 
-**Next 1.0.9 build** [360 / 500]
+**Next 1.0.9 build** [345 / 500]
 
 Hold for a build with recipe safety controls and verified browser voting.
 
 ```
-Pick a collection in My Recipes and invite friends to vote in the app or a browser. Review the sharing terms and choose which recipes the group can see. In Friends, tap Report or block to flag a recipe or block its author on this device. Set Group size before inviting so two early votes won't decide for four. Tap the question mark to practice without voting.
+Pick a collection in My Recipes and invite friends to vote in the app or a browser. Review the sharing terms and choose which recipes the group can see. In Friends, tap Report or block to flag a recipe or block its author on this device. Invite a group and the match waits until everyone’s here. Tap the question mark to practice without voting.
 ```

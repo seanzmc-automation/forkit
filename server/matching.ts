@@ -4,11 +4,15 @@ import { cardKey, groupCards, likesNeeded, winnerKey } from "../shared/voting";
 export interface MatchableMember {
   id: string;
   swipes: Record<string, "like" | "pass">;
+  // Set while this member's socket is closed.
+  awayTimer?: unknown;
 }
 
 export interface MatchableSession {
   mode: SessionMode;
   expectedCount?: number;
+  // Friends are still joining. A match waits until someone says everyone is here.
+  gathering?: boolean;
   deck?: Deck;
   dishes: Dish[];
   members: Map<string, MatchableMember>;
@@ -27,10 +31,10 @@ export function pickRandom<T>(arr: T[], count: number): T[] {
   return shuffled.slice(0, Math.min(count, shuffled.length));
 }
 
-export function checkForMatch(session: MatchableSession): boolean {
-  if (session.status !== "swiping") return false;
-  const majority = likesNeeded(session.members.size, session.expectedCount);
-  if (majority > session.members.size) return false;
+function findWinner(session: MatchableSession, expectedCount?: number): Dish | undefined {
+  if (session.status !== "swiping") return;
+  const majority = likesNeeded(session.members.size, expectedCount);
+  if (majority > session.members.size) return;
   // Each person counts once per winner, even in a by-dish deck. Pick an
   // actual liked dish to show. Resolve ties independently of join/replay order.
   const choices = new Map<string, { voters: Set<string>; dish: Dish; likes: number }>();
@@ -54,10 +58,21 @@ export function checkForMatch(session: MatchableSession): boolean {
   }
   const winner = [...choices.values()].filter(item => item.voters.size >= majority)
     .sort((a, b) => b.voters.size - a.voters.size || a.dish.id.localeCompare(b.dish.id))[0];
-  if (!winner) return false;
+  return winner?.dish;
+}
+
+// Whether a gathering room would match right now if everyone were here.
+export function matchReady(session: MatchableSession): boolean {
+  return !!session.gathering && !!findWinner(session);
+}
+
+export function checkForMatch(session: MatchableSession): boolean {
+  if (session.gathering) return false;
+  const dish = findWinner(session, session.expectedCount);
+  if (!dish) return false;
   session.status = "matched";
-  session.matchedRestaurant = session.mode === "cook-in" ? winner.dish.name : winner.dish.restaurant;
-  session.matchedDish = winner.dish;
+  session.matchedRestaurant = session.mode === "cook-in" ? dish.name : dish.restaurant;
+  session.matchedDish = dish;
   return true;
 }
 
@@ -99,16 +114,18 @@ export function cardCount(session: Pick<MatchableSession, "deck" | "dishes">): n
   return new Set(session.dishes.map(winnerKey)).size;
 }
 
-// Everyone still in the room has swiped every card (each swipe is one card),
-// and nothing matched.
-export function roundFinished(
-  session: Pick<MatchableSession, "status" | "deck" | "dishes" | "members" | "expectedCount">
-): boolean {
+// Everyone here has swiped every card (each swipe is one card), and nothing
+// matched. Members who are away join the next round when they come back, so one
+// person who put their phone down can't hold up the rest.
+export function roundFinished(session: MatchableSession): boolean {
   const cards = cardCount(session);
+  const here = [...session.members.values()].filter((m) => !m.awayTimer);
   return (
     session.status === "swiping" &&
+    !matchReady(session) &&
+    here.length > 0 &&
     session.members.size >= (session.expectedCount ?? 1) &&
-    [...session.members.values()].every((m) => Object.keys(replayedSwipes(session, m.swipes)).length === cards)
+    here.every((m) => Object.keys(replayedSwipes(session, m.swipes)).length === cards)
   );
 }
 

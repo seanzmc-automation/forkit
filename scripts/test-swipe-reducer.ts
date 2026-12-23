@@ -8,6 +8,7 @@ import {
   choices,
   createPracticeDeck,
   createSwipeRoomState,
+  everyoneFinished,
   groupCards,
   guestDeck,
   matchReview,
@@ -538,38 +539,15 @@ describe("N6: early votes before userId resolves and match review guard", () => 
     assert.equal(secondFlush.state, flushed.state);
   });
 
-  it("keeps a saved group size with its local deck until the server takes over", () => {
-    const local = createSwipeRoomState({
-      mode: "cook-in", dishes: [c1, c2], history: [], dishIndex: 0, shared: false, round: 1,
-    });
-    const planned = reduceSwipeRoom(local, { type: "plan_group", count: 4 }).state;
-    const voted = reduceSwipeRoom(planned, { type: "vote", direction: "like", dish: c1 }).state;
-    assert.equal(voted.deck.plannedCount, 4);
-    assert.equal(reduceSwipeRoom(voted, { type: "plan_group", count: null }).state.deck.plannedCount, undefined);
-
-    // New solo picks keep the plan until the host chooses Automatic.
-    const switchTo = (from: typeof voted, deck: typeof local.deck) =>
-      reduceSwipeRoom(from, { type: "switch_deck", deck }).state;
-    const picks = switchTo(voted, { ...local.deck, dishes: [c2], shortlist: true });
-    assert.equal(picks.deck.plannedCount, 4);
-    assert.deepEqual(picks.deck.dishes, [c2]);
-    assert.equal(switchTo(switchTo(picks, local.deck), local.deck).deck.plannedCount, 4);
-    const automatic = reduceSwipeRoom(voted, { type: "plan_group", count: null }).state;
-    assert.equal(switchTo(automatic, local.deck).deck.plannedCount, undefined);
-    // Dine Out has no plan of its own, and returning restores the saved Cook In deck.
-    const dine = switchTo(voted, { ...local.deck, mode: "dine-out", dishes: [p1d1] });
-    assert.equal(dine.deck.plannedCount, undefined);
-    assert.equal(switchTo(dine, local.deck).deck.plannedCount, undefined);
-    assert.equal(switchTo(dine, voted.deck).deck.plannedCount, 4);
-
-    const session = makeSession({ mode: "cook-in", expectedCount: 4 });
-    const shared = reduceSwipeRoom(voted, {
-      type: "share_room", room: { code: session.code, dishes: [c1, c2], session },
-    }).state;
-    assert.equal(shared.deck.plannedCount, undefined);
-    assert.equal(shared.deck.session?.expectedCount, 4);
-    assert.equal(reduceSwipeRoom(shared, { type: "plan_group", count: 2 }).changed, false);
-    assert.equal(switchTo(shared, local.deck).deck.plannedCount, undefined, "a room's plan stays with that room");
+  it("finishes a round without members who are away", () => {
+    const [me, friend] = makeSession().members;
+    const deck = (members: SessionState["members"], expectedCount?: number) =>
+      ({ session: makeSession({ members, expectedCount }) });
+    assert.equal(everyoneFinished(deck([me, { ...friend, swiped: 1 }]), "u1", 2), false);
+    assert.equal(everyoneFinished(deck([me, { ...friend, swiped: 2 }]), "u1", 2), true);
+    assert.equal(everyoneFinished(deck([me, { ...friend, swiped: 1, away: true }]), "u1", 2), true);
+    assert.equal(everyoneFinished(deck([me]), "u1", 2), false, "alone means friends are still joining");
+    assert.equal(everyoneFinished(deck([me, { ...friend, swiped: 2 }], 3), "u1", 2), false);
   });
 
   it("replays the latest solo shortlist votes in the new room's first round", () => {

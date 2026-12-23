@@ -4,7 +4,7 @@ import type { Deck, Dish, Meal, SampleReason, SessionMode } from "../lib/food-da
 import { pickUnusedAlias } from "../shared/aliases";
 import { MAX_MEMBER_TOKENS_PER_SESSION } from "./limits";
 import { encodeDeck } from "../shared/menu-deck";
-import { checkForMatch } from "./matching";
+import { checkForMatch, matchReady } from "./matching";
 import type { RoundSearch } from "./places";
 import { sendMatchPush, type PushTarget } from "./push";
 
@@ -12,7 +12,8 @@ import { sendMatchPush, type PushTarget } from "./push";
 // signal) stays in the room as "away": their swipes still count and they still
 // count toward the majority, so a quick trip to another app can neither close
 // the room nor let the others decide without them. Leaving on purpose drops
-// them at once.
+// them at once. With nobody else here to hold up, they keep their place until
+// the room is swept, so an invite still works after its sender puts the phone away.
 export const AWAY_GRACE_MS = 15 * 60_000;
 // Rooms nobody has touched for this long are swept, matched ones included (a
 // matched room stays so members coming back to the app still see the result).
@@ -24,12 +25,16 @@ export interface SessionMember {
   ws: WebSocket;
   supportsSwipeCounts: boolean;
   supportsMenuDeck?: boolean;
+  // This app shows the "Everyone's here" button.
+  supportsGathering?: boolean;
   swipes: Record<string, "like" | "pass">;
   // Unbroadcast secret bound to this member on join; required to reclaim
   // this member slot on reconnect. Absent for legacy pre-1.0.7 clients.
   reconnectToken?: string;
   // Set while the member's socket is closed; drops them when it fires.
   awayTimer?: ReturnType<typeof setTimeout>;
+  // The timer fired while nobody else was here, so they kept their place.
+  graceOver?: boolean;
 }
 
 export function isValidReconnectToken(value: unknown): value is string {
@@ -55,7 +60,12 @@ export function ownsSeat(session: Session | undefined, memberId: unknown, token:
 export interface Session {
   code: string;
   hostId: string;
+  // An exact group size, set only by 1.0.9 test builds.
   expectedCount?: number;
+  // Friends are still joining, so a match waits for "Everyone's here".
+  gathering?: boolean;
+  // Whether members were last told a match is waiting.
+  readyShown?: boolean;
   shortlist?: boolean;
   // Internal only. Stays with the original publisher when host duties move.
   recipeAuthor?: string;
@@ -200,6 +210,8 @@ export function getSessionState(session: Session) {
     code: session.code,
     hostId: session.hostId,
     expectedCount: session.expectedCount ?? null,
+    gathering: !!session.gathering,
+    matchReady: matchReady(session),
     shortlist: session.shortlist,
     status: session.status,
     mode: session.mode,
@@ -284,14 +296,70 @@ export function announceMatch(session: Session) {
   );
 }
 
+// Call after anything that can change the outcome. Announces a match, or tells
+// a gathering room that it gained or lost one without saying which dish.
+export function settleVotes(session: Session) {
+  if (session.status !== "swiping" || session.refreshing) return;
+  if (checkForMatch(session)) {
+    announceMatch(session);
+    return;
+  }
+  const ready = matchReady(session);
+  if (ready === !!session.readyShown) return;
+  session.readyShown = ready;
+  // A snapshot also reaches older clients without a new message type.
+  broadcastToSession(session, { type: "member_joined", session: getSessionState(session) });
+}
+
+function closeSession(session: Session) {
+  session.members.forEach((m) => clearTimeout(m.awayTimer));
+  sessions.delete(session.code);
+}
+
 export function cleanupStaleSessions() {
   const now = Date.now();
-  sessions.forEach((session, code) => {
-    if (now - session.lastActive > IDLE_SESSION_MS) {
-      session.members.forEach((m) => clearTimeout(m.awayTimer));
-      sessions.delete(code);
-    }
+  sessions.forEach((session) => {
+    if (now - session.lastActive > IDLE_SESSION_MS) closeSession(session);
   });
+}
+
+function hasSomeoneHere(session: Session): boolean {
+  return [...session.members.values()].some((m) => !m.awayTimer);
+}
+
+// Makes room for a new group when the server is full. Gives up the unmatched
+// room that has sat empty the longest, never one used in the last 15 minutes.
+export function dropEmptiestSession() {
+  let oldest: Session | undefined;
+  for (const session of sessions.values()) {
+    if (session.status === "matched" || hasSomeoneHere(session)) continue;
+    if (Date.now() - session.lastActive <= AWAY_GRACE_MS) continue;
+    if (!oldest || session.lastActive < oldest.lastActive) oldest = session;
+  }
+  if (oldest) closeSession(oldest);
+}
+
+export function startAway(session: Session, member: SessionMember) {
+  clearTimeout(member.awayTimer);
+  member.graceOver = false;
+  member.awayTimer = setTimeout(() => endAway(session, member), AWAY_GRACE_MS);
+}
+
+export function endAway(session: Session, member: SessionMember) {
+  if (sessions.get(session.code) !== session || session.members.get(member.id) !== member) return;
+  if (session.status !== "matched" && !hasSomeoneHere(session)) {
+    member.graceOver = true;
+    return;
+  }
+  removeMember(session, member.id);
+}
+
+// Someone arrived in a room whose members had all gone quiet. Give those
+// members a fresh grace period, so their votes count and they hear of a match.
+export function renewAway(session: Session) {
+  for (const member of session.members.values()) {
+    if (member.graceOver) startAway(session, member);
+  }
 }
 
 // Keep an active game's host through a temporary disconnect. On deliberate
@@ -319,6 +387,10 @@ export function removeMember(session: Session, memberId: string) {
   }
 
   passHostIfAway(session);
+  // Only older apps are left, and none of them can say everyone is here.
+  if (session.gathering && ![...session.members.values()].some((m) => m.supportsGathering)) {
+    session.gathering = false;
+  }
   broadcastToSession(session, {
     type: "member_left",
     memberId,
@@ -326,7 +398,5 @@ export function removeMember(session: Session, memberId: string) {
   });
   // One fewer member lowers the majority, so the likes already in may now
   // be enough.
-  if (session.status === "swiping" && !session.refreshing && checkForMatch(session)) {
-    announceMatch(session);
-  }
+  settleVotes(session);
 }

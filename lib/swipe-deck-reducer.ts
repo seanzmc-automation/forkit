@@ -18,7 +18,6 @@ export type DeckState = {
   shortlist?: boolean;
   // Recipes picked in My Recipes. The deck may also hold ForkIt recipes.
   picks?: string[];
-  plannedCount?: number;
   round: number;
   session?: SessionState;
   settings?: DineSettings;
@@ -57,7 +56,6 @@ export type SwipeRoomAction =
   | { type: "vote"; direction: SwipeVote; dish: Dish; expectedCode?: string; expectedRound?: number }
   | { type: "undo" }
   | { type: "switch_deck"; deck: DeckState }
-  | { type: "plan_group"; count: number | null }
   | { type: "share_room"; room?: { code: string; dishes: Dish[]; session: SessionState; inviteOrigin?: string } }
   | { type: "mark_shared" }
   | { type: "set_dish_index"; dishIndex: number }
@@ -91,6 +89,16 @@ export function remainingCards(
   const all = cards ?? groupCards(deck.dishes, byDish);
   const voted = new Set(deck.history.map((s) => cardKey(s.dish, byDish)));
   return all.filter((group) => !voted.has(cardKey(group[0], byDish)));
+}
+
+/**
+ * Whether everyone here has finished the round. Members who are away join the
+ * next one when they come back. Matches the server's roundFinished().
+ */
+export function everyoneFinished(deck: Pick<DeckState, "session">, userId: string, cards: number): boolean {
+  const members = deck.session?.members ?? [];
+  return members.length >= (deck.session?.expectedCount ?? 2) &&
+    members.every((m) => m.id === userId || m.away || (m.swiped ?? 0) >= cards);
 }
 
 export function choices(state: Pick<DeckState, "round" | "history">): OwnVotes {
@@ -377,14 +385,9 @@ export function reduceSwipeRoom(
     }
 
     case "switch_deck": {
-      // Changing solo recipes doesn't change who is coming. Keep the planned
-      // size until the host picks Automatic. A room's own plan never carries.
-      const plannedCount = !state.deck.code && !action.deck.code &&
-        state.deck.mode === "cook-in" && action.deck.mode === "cook-in"
-        ? state.deck.plannedCount : undefined;
       return {
         state: {
-          deck: plannedCount ? { plannedCount, ...action.deck } : action.deck,
+          deck: action.deck,
           lost: false,
           loadingRound: false,
           notice: "",
@@ -395,21 +398,12 @@ export function reduceSwipeRoom(
       };
     }
 
-    case "plan_group":
-      if (state.deck.code || state.deck.mode !== "cook-in") return noOp(state);
-      return {
-        state: { ...state, deck: { ...state.deck, plannedCount: action.count ?? undefined } },
-        changed: true,
-        effects: {},
-      };
-
     case "share_room": {
       const nextDeck: DeckState = action.room
         ? {
             ...state.deck,
             code: action.room.code,
             ...(action.room.inviteOrigin ? { inviteOrigin: action.room.inviteOrigin } : {}),
-            plannedCount: undefined,
             // A reshuffled local shortlist may be several rounds ahead of the new room.
             round: action.room.session.round ?? 1,
             dishes: action.room.dishes,

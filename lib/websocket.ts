@@ -12,8 +12,13 @@ export function getWsUrl(): string {
 export type SessionState = {
   code: string;
   hostId: string;
-  // Omitted on older servers, null when using the current number of members.
+  // An exact size set by a 1.0.9 test build. Null when using the current
+  // number of members, omitted on older servers.
   expectedCount?: number | null;
+  // Friends are still joining, so a match waits for "Everyone's here".
+  // matchReady says one is waiting, never which. Absent from older servers.
+  gathering?: boolean;
+  matchReady?: boolean;
   shortlist?: boolean;
   status: "lobby" | "swiping" | "matched";
   mode: SessionMode;
@@ -39,7 +44,7 @@ export type SessionState = {
 
 // On join the client sends its code, room-scoped userId, private reconnectToken
 // (never broadcast; required to reclaim a protected member slot),
-// supportsSwipeCounts, supportsMenuDeck and optional pushToken / swipes / round.
+// supportsSwipeCounts, supportsMenuDeck, supportsGathering and optional pushToken / swipes / round.
 // supportsRecipeSafety replaces supportsPersonalRecipes. Never send the legacy
 // flag to servers that cannot enforce blocks. Personal decks check recipeBlocks
 // (up to 128 SHA-256 room digests) before returning any shared text or replay.
@@ -50,9 +55,11 @@ export type SessionState = {
 // matchChannel for the bundled bell.
 // Other client messages: reroll_alias (swaps the current member's alias for
 // another unused preset alias; legacy set_name is ignored by the server),
-// push_token, start, set_group_size (host only), swipe and undo (each with its round, so a vote on an
-// earlier round's deck is dropped), new_round (once everyone has swiped through
-// with no match), leave (left the room on purpose, so the server drops the
+// push_token, start, set_gathering (anyone: true while friends are still joining,
+// false for "Everyone's here", which also clears an exact size), set_group_size
+// (host only, sent by 1.0.9 test builds), swipe and undo (each with its round, so a vote on an
+// earlier round's deck is dropped), new_round (once everyone who isn't away has
+// swiped through with no match), leave (left the room on purpose, so the server drops the
 // member at once instead of keeping them as away), ping. Received by the client:
 export type WsMessage = RoomMessage<Dish[]>;
 type RoomMessage<DeckPayload> =

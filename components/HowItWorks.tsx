@@ -61,7 +61,7 @@ export function HowItWorks({ step, target, modeTabs, cook, shared, sideBar, onBa
     friends: [4, "Open Friends", !cook && !shared
       ? "The meal and distance set your search. Tap Friends to invite someone to the deck you’re using."
       : "You can invite someone after you start swiping. Tap Friends to find the invitation on this deck."],
-    invite: [5, shared ? "Share this room" : "Invite a friend", "A link or code brings friends into this deck with your earlier swipes. A match takes two people and a majority. Tap to finish practice."],
+    invite: [5, shared ? "Share this room" : "Invite one friend or a group", "A link or code brings friends into this deck with your earlier swipes. A match takes two people and a majority. Tap to finish practice."],
   } as const)[step];
   const announcement = `Quick tour, step ${number} of 5. ${title}${mode ? "" : "."} ${message}`;
   useEffect(() => {

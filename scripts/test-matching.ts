@@ -7,6 +7,7 @@ import type { Dish } from "../lib/food-data";
 import {
   cardCount,
   checkForMatch,
+  matchReady,
   dealDeck,
   mayVoteOn,
   mealTime,
@@ -115,6 +116,50 @@ describe("planned groups", () => {
     session.expectedCount = 8;
     assert.equal(checkForMatch(session), false);
     assert.equal(session.status, "matched");
+  });
+});
+
+describe("gathering groups", () => {
+  const dish = makeDish({ id: "r1", mode: "cook-in", name: "Ramen", restaurant: "Home" });
+  const room = (likes: number, passes = 0): MatchableSession => ({
+    mode: "cook-in", status: "swiping", gathering: true, dishes: [dish],
+    members: makeMembers([
+      ...Array.from({ length: likes }, (_, i) => ["l" + i, { r1: "like" }] as [string, Record<string, "like" | "pass">]),
+      ...Array.from({ length: passes }, (_, i) => ["p" + i, { r1: "pass" }] as [string, Record<string, "like" | "pass">]),
+    ]),
+  });
+
+  it("holds a match for any number of people until someone says everyone is here", () => {
+    for (const [likes, passes] of [[2, 0], [3, 1], [3, 2], [4, 2]]) {
+      const session = room(likes, passes);
+      assert.equal(matchReady(session), true);
+      assert.equal(checkForMatch(session), false);
+      assert.equal(session.status, "swiping");
+      assert.equal(session.matchedDish, undefined);
+      assert.equal(roundFinished(session), false, "a new round must not throw the match away");
+      session.gathering = false;
+      assert.equal(checkForMatch(session), true);
+      assert.equal(session.matchedDish, dish);
+    }
+  });
+
+  it("drops a waiting match when late friends take away its majority", () => {
+    const session = room(2);
+    assert.equal(matchReady(session), true);
+    session.members.set("late1", { id: "late1", swipes: {} });
+    assert.equal(matchReady(session), true);
+    session.members.set("late2", { id: "late2", swipes: {} });
+    assert.equal(matchReady(session), false);
+  });
+
+  it("lets those who are here start another round without members who are away", () => {
+    const session = room(0, 3);
+    session.members.set("away", { id: "away", swipes: {} });
+    assert.equal(roundFinished(session), false);
+    session.members.get("away")!.awayTimer = true;
+    assert.equal(roundFinished(session), true);
+    for (const member of session.members.values()) member.awayTimer = true;
+    assert.equal(roundFinished(session), false, "nobody is here to ask");
   });
 });
 
@@ -298,9 +343,10 @@ describe("dealDeck, cardCount, and roundFinished", () => {
     assert.equal(cardCount({ deck: "places", dishes }), 3);
     assert.equal(cardCount({ deck: "dishes", dishes }), 9);
 
-    const session = {
-      status: "swiping" as const,
-      deck: "places" as const,
+    const session: MatchableSession = {
+      mode: "dine-out",
+      status: "swiping",
+      deck: "places",
       dishes,
       members: makeMembers([
         ["u1", { a1: "pass", b1: "pass", c1: "pass" }],

@@ -6,7 +6,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import Colors from "@/constants/colors";
 import { SheetButton, sheetStyles as s } from "./SwipeSheet";
 import { VersionLabel } from "./VersionLabel";
-import { likesNeeded, MAX_MEMBERS_PER_SESSION } from "@/shared/voting";
+import { likesNeeded } from "@/shared/voting";
 import { getApiUrl } from "@/lib/query-client";
 import type { SessionState } from "@/lib/websocket";
 
@@ -26,7 +26,7 @@ export function SessionPanel({
   onRerollAlias,
   onInvite,
   personalNames,
-  onSetSize,
+  onGathering,
   onJoin,
   onLeave,
   onHistory,
@@ -46,9 +46,9 @@ export function SessionPanel({
   count: number;
   busy: boolean;
   onRerollAlias: () => void;
-  onInvite: (consent: boolean) => void;
+  onInvite: (who: "friend" | "group", consent: boolean) => void;
   personalNames: string[];
-  onSetSize: (expectedCount: number | null) => boolean;
+  onGathering: (gathering: boolean) => void;
   onJoin: (code: string) => void;
   onLeave: () => void;
   onHistory: () => void;
@@ -56,19 +56,18 @@ export function SessionPanel({
   tourTarget?: React.Ref<React.ComponentRef<typeof View>>;
 }) {
   const tablet = useTabletLayout();
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<"friend" | "group" | null>(null);
   const [agreed, setAgreed] = useState(false);
   const [joining, setJoining] = useState(false);
   const [code, setCode] = useState("");
-  const [draft, setDraft] = useState<number | null>();
   const members = session?.members.length ?? 0;
-  const size = Math.max(members, (draft === undefined ? expected : draft) ?? 0);
-  const editable = !session || (session.hostId === userId && session.status === "swiping" && expected !== undefined);
-  const canSetSize = !busy && (!session || connected);
+  // A 1.0.9 test build can still ask for an exact size.
+  const short = !!expected && members < expected;
   const valid = /^[A-Z0-9]{4,8}$/.test(code.trim().toUpperCase());
   const me = session?.members.find((m) => m.id === userId);
-  function saveSize() {
-    if (draft !== undefined && onSetSize(draft)) setDraft(undefined);
+  function choose(who: "friend" | "group") {
+    if (personalNames.length) setConfirm(who);
+    else onInvite(who, false);
   }
   if (confirm && !shared && personalNames.length) return <>
     <Text style={s.label}>Share these personal recipes?</Text>
@@ -83,8 +82,8 @@ export function SessionPanel({
       <Ionicons name={agreed ? "checkbox" : "square-outline"} size={23} color={Colors.accent} />
       <Text style={[s.secondary, { flex: 1 }]}>I agree to the recipe sharing terms</Text>
     </Pressable>
-    <SheetButton label="Share recipes and invite" primary disabled={busy || !agreed} onPress={() => onInvite(true)} />
-    <SheetButton label="Keep private" disabled={busy} onPress={() => { setConfirm(false); setAgreed(false); }} />
+    <SheetButton label="Share recipes and invite" primary disabled={busy || !agreed} onPress={() => onInvite(confirm, true)} />
+    <SheetButton label="Keep private" disabled={busy} onPress={() => { setConfirm(null); setAgreed(false); }} />
   </>;
   return (
     <>
@@ -106,12 +105,18 @@ export function SessionPanel({
         ref={tourTarget}
         cue
         primary
-        label={shared ? "Share invite" : "Invite a friend"}
-        onPress={() => personalNames.length ? setConfirm(true) : onInvite(false)}
-        disabled={busy || (shared && !connected) || (editable && draft !== undefined)}
+        label={shared ? "Share invite" : "Invite one friend"}
+        onPress={() => choose("friend")}
+        disabled={busy || (shared && !connected)}
       /> : <Text style={s.secondary}>Find places first to share a restaurant deck.</Text>}
       <View pointerEvents={tourTarget ? "none" : "auto"} aria-hidden={!!tourTarget}
         importantForAccessibility={tourTarget ? "no-hide-descendants" : "auto"} style={styles.fields}>
+        {!shared && canInvite && !joining && (
+          <View style={styles.plan}>
+            <SheetButton label="Invite a group" onPress={() => choose("group")} disabled={busy} />
+            <Text style={s.secondary}>For three or more. The match waits until someone taps Everyone’s here.</Text>
+          </View>
+        )}
         {!shared &&
           (joining ? (
             <>
@@ -133,53 +138,24 @@ export function SessionPanel({
               <SheetButton label="Join and swipe" disabled={busy || !valid} onPress={() => onJoin(code)} />
             </>
           ) : (
-            <SheetButton label="Join with a code" onPress={() => { setDraft(undefined); setJoining(true); }} disabled={busy} />
+            <SheetButton label="Join with a code" onPress={() => setJoining(true)} disabled={busy} />
           ))}
-        {canInvite && !joining && !tourTarget && (editable || !!expected) && (
+        {shared && connected && session?.status === "swiping" && (session.gathering || short ? (
           <View style={styles.plan}>
-            {editable && draft !== undefined ? (
-              <>
-                <Text style={s.label}>How many, including you?</Text>
-                <View style={styles.stepper}>
-                  <Pressable accessibilityRole="button" accessibilityLabel="One fewer person"
-                    style={styles.step} disabled={!draft || draft <= 2} onPress={() => setDraft(Math.max(2, (draft ?? 2) - 1))}>
-                    <Ionicons name="remove" size={21} color={!draft || draft <= 2 ? Colors.textSecondary : Colors.accent} />
-                  </Pressable>
-                  <Text accessibilityLiveRegion="polite" style={s.label}>{draft ? draft + " people" : "Automatic"}</Text>
-                  <Pressable accessibilityRole="button" accessibilityLabel="One more person"
-                    style={styles.step} disabled={draft === MAX_MEMBERS_PER_SESSION}
-                    onPress={() => setDraft(Math.min(MAX_MEMBERS_PER_SESSION, (draft ?? Math.max(1, members)) + 1))}>
-                    <Ionicons name="add" size={21} color={draft === MAX_MEMBERS_PER_SESSION ? Colors.textSecondary : Colors.accent} />
-                  </Pressable>
-                </View>
-                <Text style={s.secondary}>
-                  {likesNeeded(size)} likes needed{draft ? " for a group of " + size : " based on who joins"}.
-                  {members > (draft ?? members) ? " Everyone who joined still counts." : ""}
-                  {likesNeeded(size) < likesNeeded(members, expected) ? " Saving may decide the match now." : ""}
-                </Text>
-                <SheetButton label="Save group size" onPress={saveSize} disabled={!canSetSize} />
-                <View style={styles.links}>
-                  <Pressable accessibilityRole="button" onPress={() => setDraft(null)} style={styles.link}>
-                    <Text style={s.link}>Use automatic</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" onPress={() => setDraft(undefined)} style={styles.link}>
-                    <Text style={s.link}>Cancel</Text>
-                  </Pressable>
-                </View>
-              </>
-            ) : (
-              <>
-                {editable && <Pressable accessibilityRole="button" disabled={!canSetSize}
-                  style={styles.stepper} onPress={() => setDraft(expected ?? Math.max(4, members))}>
-                  <Text style={s.label}>Group size</Text>
-                  <Text style={s.link}>{expected ?? "Automatic"}  ›</Text>
-                </Pressable>}
-                {expected ? <Text style={s.secondary}>{likesNeeded(size)} likes needed for a group of {size}.{shared ? ` ${members} joined.` : ""}</Text>
-                  : !shared && <Text style={s.secondary}>Expecting more friends? Set a size before inviting.</Text>}
-              </>
-            )}
+            <Text style={s.label}>{session.matchReady ? "You have a match!" : "Waiting for friends to join"}</Text>
+            <Text style={s.secondary}>
+              {short ? `${members} of ${expected} joined. ` : ""}
+              {session.matchReady ? "See it once everyone has joined." : "A match stays hidden until someone taps Everyone’s here."}
+            </Text>
+            {members > 1 && <SheetButton label="Everyone’s here" primary={session.matchReady}
+              onPress={() => onGathering(false)} disabled={busy} />}
           </View>
-        )}
+        ) : session.gathering === false && (
+          <View style={styles.plan}>
+            <SheetButton label="Wait for more friends" onPress={() => onGathering(true)} disabled={busy} />
+            <Text style={s.secondary}>Someone else coming? This holds the match until they join.</Text>
+          </View>
+        ))}
         {shared && me ? (
           <>
             <Text style={s.label}>Your alias</Text>
@@ -220,7 +196,7 @@ export function SessionPanel({
               </View>
             ))}
             <Text style={s.secondary}>
-              Your votes are private. {expected ? "Match on the same" : `${likesNeeded(members)} people must like the same`} {session.mode === "cook-in" ? "recipe" : "restaurant, even with different dishes"}.
+              Your votes are private. {expected || session.gathering ? "Match on the same" : `${likesNeeded(members)} people must like the same`} {session.mode === "cook-in" ? "recipe" : "restaurant, even with different dishes"}.
             </Text>
           </>
         )}
@@ -255,7 +231,6 @@ const styles = StyleSheet.create({
   fields: { gap: 12 },
   plan: { gap: 5 },
   stepper: { minHeight: 44, flexWrap: "wrap", gap: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  step: { minWidth: 48, minHeight: 44, borderRadius: 12, backgroundColor: Colors.surfaceElevated, justifyContent: "center", alignItems: "center" },
   code: { fontSize: 30, color: Colors.accent, letterSpacing: 5, fontFamily: "Poppins_700Bold" },
   aliasRow: {
     flexDirection: "row",

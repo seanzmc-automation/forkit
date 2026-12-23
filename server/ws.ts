@@ -15,13 +15,11 @@ import {
   WS_MESSAGES_PER_WINDOW,
   WS_WINDOW_MS,
 } from "./limits";
-import { checkForMatch, dealDeck, mayVoteOn, replayedSwipes, roundFinished } from "./matching";
+import { dealDeck, matchReady, mayVoteOn, replayedSwipes, roundFinished } from "./matching";
 import { isAllowedWebSocketOrigin, resolveAllowedOrigins, resolvePublicOrigin, type PublicOrigin } from "./origin";
 import { dealNextRound } from "./places";
 import { matchPushTarget } from "./push";
 import {
-  AWAY_GRACE_MS,
-  announceMatch,
   assignMemberAlias,
   broadcastSwipeCount,
   broadcastToSession,
@@ -34,9 +32,11 @@ import {
   reconnectTokensMatch,
   rememberMemberToken,
   rememberPlaces,
-  removeMember,
+  renewAway,
   rerollMemberAlias,
   sessions,
+  settleVotes,
+  startAway,
 } from "./sessions";
 
 export function attachWebSocket(
@@ -268,9 +268,11 @@ export function attachWebSocket(
             ws,
             supportsSwipeCounts: msg.supportsSwipeCounts === true,
             supportsMenuDeck: msg.supportsMenuDeck === true,
+            supportsGathering: msg.supportsGathering === true,
             swipes,
             reconnectToken,
           });
+          renewAway(session);
 
           // The first one in hosts; so does whoever arrives while the host
           // is away from the lobby, so the room can still start.
@@ -296,9 +298,7 @@ export function attachWebSocket(
             memberId
           );
 
-          if (Object.keys(replayed).length > 0 && checkForMatch(session)) {
-            announceMatch(session);
-          }
+          settleVotes(session);
         } else if (msg.type === "leave") {
           // Left the room on purpose: don't hold their place or send them a
           // match notification if the rest of the group matches.
@@ -337,7 +337,20 @@ export function attachWebSocket(
           session.expectedCount = msg.expectedCount ?? undefined;
           // A snapshot also updates older clients without a new message type.
           broadcastToSession(session, { type: "member_joined", session: getSessionState(session) });
-          if (checkForMatch(session)) announceMatch(session);
+          settleVotes(session);
+        } else if (msg.type === "set_gathering") {
+          // Anyone can say more friends are coming, or that everyone is here.
+          // The second also clears an exact size that not everyone turned up for.
+          const session = sessions.get(sessionCode);
+          if (
+            !session || session.status !== "swiping" || typeof msg.gathering !== "boolean" ||
+            session.members.get(memberId)?.ws !== ws
+          ) return;
+          session.gathering = msg.gathering;
+          session.expectedCount = undefined;
+          session.readyShown = matchReady(session);
+          broadcastToSession(session, { type: "member_joined", session: getSessionState(session) });
+          settleVotes(session);
         } else if (msg.type === "swipe") {
           const session = sessions.get(sessionCode);
           if (!session || session.status !== "swiping" || session.refreshing) return;
@@ -353,7 +366,7 @@ export function attachWebSocket(
           if (previous === msg.vote) return;
           member.swipes[msg.dishId] = msg.vote;
           if (previous === undefined) broadcastSwipeCount(session, member);
-          if (checkForMatch(session)) announceMatch(session);
+          settleVotes(session);
         } else if (msg.type === "undo") {
           const session = sessions.get(sessionCode);
           if (!session || session.status !== "swiping" || session.refreshing) return;
@@ -363,6 +376,7 @@ export function attachWebSocket(
           if (!member || member.ws !== ws || !Object.hasOwn(member.swipes, msg.dishId)) return;
           delete member.swipes[msg.dishId];
           broadcastSwipeCount(session, member, true);
+          settleVotes(session);
         } else if (msg.type === "new_round") {
           // Anyone can ask once everyone has swiped through with no match;
           // a second ask while the first is dealing is ignored.
@@ -385,6 +399,7 @@ export function attachWebSocket(
               session.repeat = repeat;
               rememberPlaces(session);
               session.members.forEach((m) => (m.swipes = {}));
+              session.readyShown = false;
               broadcastToSession(session, {
                 type: "new_round",
                 session: getSessionState(session),
@@ -437,14 +452,7 @@ export function attachWebSocket(
 
       // Away, not gone: they keep their place (and their swipes) until they
       // rejoin with the same userId or the grace period runs out.
-      const member = session.members.get(memberId)!;
-      const id = memberId;
-      clearTimeout(member.awayTimer);
-      member.awayTimer = setTimeout(() => {
-        if (sessions.get(session.code) === session && session.members.get(id) === member) {
-          removeMember(session, id);
-        }
-      }, AWAY_GRACE_MS);
+      startAway(session, session.members.get(memberId)!);
 
       passHostIfAway(session);
       broadcastToSession(session, {

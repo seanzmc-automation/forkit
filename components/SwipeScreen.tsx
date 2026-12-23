@@ -34,6 +34,7 @@ import { getMatchPushRegistration, watchLiveRoom } from "@/lib/push";
 import { flushPendingLeaves, useOverdueLeaveCount } from "@/lib/pending-leaves";
 import { playCue, ringForMatch, setSoundsMuted, useSoundsMuted } from "@/lib/sounds";
 import { apiRequest } from "@/lib/query-client";
+import { keptPlacesNotice } from "@/lib/sample-notice";
 import { shareSessionCode } from "@/lib/share-session";
 import { clearTabHostedRoomCode, forgetTabRoom, setTabHostedRoomCode, setTabRoomCode } from "@/lib/tab-storage";
 import { rememberSwipes, type OwnVotes, type SwipeVote } from "@/lib/swipe-review";
@@ -43,6 +44,7 @@ import {
   choices,
   createPracticeDeck,
   createSwipeRoomState,
+  everyoneFinished,
   groupCards,
   guestDeck,
   matchReview,
@@ -114,6 +116,8 @@ export function SwipeScreen({
   const mounted = useRef(true);
   const locked = useRef(false);
   const sharePending = useRef(false);
+  // The room that was opened for a group and hasn't been told yet.
+  const gatherPending = useRef<string | undefined>(undefined);
   const hostedCodeRef = useRef<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
@@ -307,6 +311,12 @@ export function SwipeScreen({
   const canStart = connected && deck.session?.status === "lobby" && deck.session.hostId === userId;
   const count = deck.history.length;
   useEffect(() => {
+    // Runs before the link goes out, so an early pair can't decide for friends
+    // who are still joining. Closing the menu first doesn't lose the choice.
+    if (!connected || !liveDeck.shared || !liveDeck.code || gatherPending.current !== liveDeck.code) return;
+    if (send({ type: "set_gathering", gathering: true })) gatherPending.current = undefined;
+  }, [connected, liveDeck.code, liveDeck.shared, send]);
+  useEffect(() => {
     if (touring || !liveDeck.code || !liveDeck.shared || !connected || !sharePending.current || panel !== "friends") return;
     sharePending.current = false;
     const code = liveDeck.code;
@@ -410,6 +420,8 @@ export function SwipeScreen({
     const found = await createDeck(request);
     if (!stillCurrent()) return;
     const previous = roomStateRef.current.deck;
+    const kept = keptPlacesNotice(previous, found.session.sample, sample);
+    if (kept) throw new Error(kept);
     if (previous.mode === "cook-in") personal.current["cook-in"] = previous;
     else {
       room.leave();
@@ -478,7 +490,7 @@ export function SwipeScreen({
     }
     void run(() => loadPlaces(next));
   }
-  async function invite(consent: boolean) {
+  async function invite(who: "friend" | "group", consent: boolean) {
     if (deck.shared && connected && deck.code) {
       dispatchRoom({ type: "set_notice", notice: await shareSessionCode(deck.code, deck.inviteOrigin) });
       return;
@@ -494,6 +506,7 @@ export function SwipeScreen({
         throw new Error("This restaurant deck expired. Refresh nearby places to start another.");
       }
       const { state } = dispatchRoom({ type: "share_room", room: createdRoom });
+      gatherPending.current = who === "group" ? state.deck.code : undefined;
       if (!connected && state.deck.code === deck.code) room.retry();
     });
   }
@@ -549,6 +562,9 @@ export function SwipeScreen({
   function leaveBlockedRoom() {
     // A block may finish after the voter has moved to a different room.
     if (mounted.current && roomStateRef.current.deck.code === deck.code) leaveGroup();
+  }
+  function everyoneHere() {
+    if (!send({ type: "set_gathering", gathering: false })) room.retry();
   }
   function rerollAlias() {
     if (deck.code) room.send({ type: "reroll_alias" });
@@ -661,9 +677,12 @@ export function SwipeScreen({
   }
   const members = deck.session?.members ?? [];
   const complete = !top && cards.length > 0;
-  const expected = deck.session ? deck.session.expectedCount : deck.plannedCount;
+  const expected = deck.session?.expectedCount;
   const stillJoining = members.length < (expected ?? 2);
-  const everyoneDone = complete && !stillJoining && members.every((m) => m.id === userId || (m.swiped ?? 0) >= cards.length);
+  // A gathering room holds its match until someone says everyone is here.
+  const matchReady = deck.shared && !lost && !!deck.session?.matchReady;
+  const everyoneDone = complete && !matchReady && everyoneFinished(deck, userId, cards.length);
+  const someAway = members.some((m) => m.away);
   const canDeal = !deck.shared || everyoneDone;
   const { mealLabel, radiusLabel } = diningLabels(settings);
   const cook = deck.mode === "cook-in";
@@ -798,6 +817,12 @@ export function SwipeScreen({
             </Pressable>
           </View>
         )}
+        {current && !tour && matchReady && !complete && (
+          <View style={s.ready}>
+            <Text accessibilityLiveRegion="polite" style={s.readyText}>You have a match! Is everyone here?</Text>
+            <SheetButton primary label="Everyone’s here" disabled={!connected} onPress={everyoneHere} />
+          </View>
+        )}
         <View ref={current && tour?.step === "swipe" ? target : undefined} collapsable={false} style={s.stack}
           pointerEvents={practiceCard ? "auto" : "none"} aria-hidden={!practiceCard} importantForAccessibility={practiceCard ? "auto" : "no-hide-descendants"}>
           {front && (!current || canVote || outgoing) ? (
@@ -859,18 +884,25 @@ export function SwipeScreen({
               ) : (
                 <>
                   <Text style={s.title}>
-                    {deck.shared && everyoneDone ? "No match yet" : "All caught up"}
+                    {matchReady ? "You have a match!" : deck.shared && everyoneDone ? "No match yet" : "All caught up"}
                   </Text>
                   {deck.shared && (
                     <Text style={s.hint}>
-                      {stillJoining
+                      {matchReady
+                        ? "See it once everyone has joined."
+                        : stillJoining
                         ? expected
                           ? `${members.length} of ${expected} joined. A match needs ${likesNeeded(members.length, expected)} likes.`
                           : "Your votes are ready for a friend to join."
                         : everyoneDone
-                          ? "Everyone has finished this round."
+                          ? someAway
+                            ? "Everyone here has finished. Anyone away can join the next round."
+                            : "Everyone has finished this round."
                           : `Your votes are in. A match needs ${likesNeeded(members.length, expected)} people to agree.`}
                     </Text>
+                  )}
+                  {(matchReady || (deck.shared && !!expected && stillJoining && members.length > 1)) && (
+                    <SheetButton primary label="Everyone’s here" disabled={!connected} onPress={everyoneHere} />
                   )}
                   {canDeal && !lost && (
                     <SheetButton
@@ -1055,13 +1087,13 @@ export function SwipeScreen({
             onRerollAlias={() => {
               if (!tour) rerollAlias();
             }}
-            onSetSize={(count) => !tour && (deck.code
-              ? send({ type: "set_group_size", expectedCount: count, round: deck.round })
-              : dispatchRoom({ type: "plan_group", count }).changed)}
+            onGathering={(gathering) => {
+              if (!send({ type: "set_gathering", gathering })) room.retry();
+            }}
             personalNames={!tour && !deck.shared ? deck.dishes.filter(d => d.notes).map(d => d.name) : []}
-            onInvite={(consent) => {
+            onInvite={(who, consent) => {
               if (tour) closeTutorial();
-              else void invite(consent);
+              else void invite(who, consent);
             }}
             onJoin={join}
             onLeave={leaveGroup}
@@ -1197,6 +1229,8 @@ const s = StyleSheet.create({
   hint: { color: Colors.textSecondary, fontSize: 13, fontFamily: "Poppins_400Regular", textAlign: "center" },
   sample: { color: Colors.accentGold, fontFamily: "Poppins_500Medium", fontSize: 13, textDecorationLine: "underline" },
   context: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 6 },
+  ready: { gap: 6, padding: 10, borderRadius: 14, backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.accent },
+  readyText: { color: Colors.text, fontFamily: "Poppins_600SemiBold", fontSize: 15, textAlign: "center" },
   quiet: {
     flexDirection: "row",
     minHeight: 44,

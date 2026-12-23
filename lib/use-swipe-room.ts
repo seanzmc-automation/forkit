@@ -83,6 +83,7 @@ export function useSwipeRoom(
             reconnectToken,
             supportsSwipeCounts: true,
             supportsMenuDeck: true,
+            supportsGathering: true,
             // Omit the old personal-recipe flag so a rolled-back server that
             // cannot check blocks refuses this deck before sending any text.
             ...safety,
