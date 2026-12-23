@@ -3,7 +3,8 @@ name: Verify server deploy
 # Railway deploys main on its own, but that has silently stalled before (a
 # "wait for CI" trigger with no CI to wait for, a Hobby-plan outage). This
 # fails, and GitHub emails whoever pushed, if the live server isn't running
-# the pushed commit within 20 minutes.
+# the pushed commit within 20 minutes, or if the branded address that invites
+# use doesn't reach that same server over a trusted certificate.
 
 on:
   push:
@@ -37,19 +38,32 @@ jobs:
       - name: Wait for Railway to serve this commit
         env:
           HEALTH_URL: https://forkit-server-production.up.railway.app/api/health
+          INVITE_ORIGIN: https://play.forkit.seanzmc.com
           EXPECTED: ${{ github.sha }}
         run: |
           deadline=$(( $(date +%s) + 20 * 60 ))
           while :; do
             live=$(curl -sf -m 10 "$HEALTH_URL" | jq -r '.commit // empty' || true)
-            if [ "$live" = "$EXPECTED" ]; then
-              echo "Live server is on $EXPECTED"
-              exit 0
+            branded=$(curl -sf -m 10 "$INVITE_ORIGIN/api/health" | jq -r '.commit // empty' || true)
+            if [ "$live" = "$EXPECTED" ] && [ "$branded" = "$EXPECTED" ]; then
+              echo "Both addresses are on $EXPECTED"
+              break
             fi
             if [ "$(date +%s)" -ge "$deadline" ]; then
-              echo "::error::Live server reports commit '${live:-none}', expected $EXPECTED. Check the forkit-server deployments on Railway."
+              echo "::error::Railway address reports commit '${live:-none}' and $INVITE_ORIGIN reports '${branded:-none}', expected $EXPECTED. If only the second is wrong, check its DNS record, certificate and custom domain. Otherwise check the forkit-server deployments on Railway."
               exit 1
             fi
-            echo "Live server on '${live:-none}', waiting for $EXPECTED"
+            echo "Railway address on '${live:-none}', invite address on '${branded:-none}', waiting for $EXPECTED"
             sleep 30
           done
+
+      - name: Check the invite page guests open
+        env:
+          INVITE_ORIGIN: https://play.forkit.seanzmc.com
+        run: |
+          curl -sSf -m 20 --retry 3 "$INVITE_ORIGIN/join" -o join.html
+          grep -q 'id="browser"' join.html || {
+            echo "::error::$INVITE_ORIGIN/join has no Swipe in browser button. The browser voting app is missing from this deploy."
+            exit 1
+          }
+          curl -sSf -m 20 --retry 3 -o /dev/null "$INVITE_ORIGIN/swipe"

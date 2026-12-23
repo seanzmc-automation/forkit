@@ -34,7 +34,7 @@ EXPO_PUBLIC_DOMAIN=192.168.1.42:5000 npm start
 
 ### Try a browser invitation
 
-Run `node scripts/build-guest.mjs` before starting the local server. Open Friends, invite a friend, then open the link in a separate browser tab and choose **Swipe in browser**. A page refresh keeps that tab’s seat. Rebuild the export after app changes. With no guest export the link still offers the installed app, manual code and download options. See [guest hosting and rollback](docs/release.md#browser-guests-and-invite-pages).
+Run `node scripts/build-guest.mjs` before starting the local server. Open Friends, invite a friend, then open the link in a separate browser tab and choose **Swipe in browser**. A page refresh keeps that tab’s seat, unless the browser blocks session storage. Rebuild the export after app changes. With no guest export the link still offers the installed app, manual code and download options. See [guest hosting and rollback](docs/release.md#browser-guests-and-invite-pages).
 
 ## Checks
 

@@ -12,4 +12,4 @@ Please include steps to reproduce, the affected route/screen or file, and the po
 
 ## Scope notes
 
-ForkIt has no user accounts or persistent server database; room state (display names, swipes, notification tokens, and dine-out search coordinates) lives in server memory only for the life of a session. Reports involving room/member impersonation, unauthorized data exposure in logs or responses, API/WebSocket abuse or resource exhaustion, HTML/header injection, or leaked provider credentials are highest priority.
+ForkIt has no user accounts. Room state (aliases, swipes, notification tokens, shared recipes and dine-out search coordinates) lives in server memory only for the life of a session. The one persistent server store is a private SQLite database of recipe reports and author suspensions, described in [recipe moderation](docs/recipe-moderation.md). Reports involving room/member impersonation, unauthorized data exposure in logs or responses, API/WebSocket abuse or resource exhaustion, HTML/header injection, or leaked provider credentials are highest priority.

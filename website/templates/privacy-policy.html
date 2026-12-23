@@ -109,7 +109,10 @@
           and come back you rejoin as the same person; it is never reused
           across rooms or saved on our server. When you play in a browser,
           the room code, credential, round and your votes stay in temporary storage
-          for that tab so refreshing keeps your place without putting the room code in the page address. Leaving or learning a
+          for that tab. Refreshing then keeps your place without putting the room code in the page address.
+          If your browser blocks that storage, the code stays in the page address after a #
+          so a refresh can find the room again, but you may lose your place in it. Browsers do not
+          send that part of the address to our server. Leaving or learning a
           room ended clears the record. A leave request may wait in the tab
           for up to 65 minutes until our server confirms it. Closing the tab normally clears this
           storage.
@@ -204,9 +207,14 @@
         Your device remembers your last solo mode, seen tips, preferred search radius and card style. Returning to Dine Out does not start a location search until you ask.
         On iPhone and Android, it also keeps your votes from your last room so
         you can pick up where you left off. Voting in another room replaces that record.
+        To know when to show the app store’s rating card, it also keeps the codes of
+        up to two rooms that found a match. They stay on your device.
         Android backups and device transfers exclude app credentials and local
         swipe records, and iPhone Keychain credentials stay bound to this device.
-        Deleting the app removes these local records.
+        Deleting the app removes the records in its ordinary storage. On iPhone, items in the
+        Keychain can remain after you delete the app: the last room’s ID and private
+        token, any leave request still waiting, and the random publishing ID if you
+        shared personal recipes.
       </p>
 
       <h2>Who else sees it</h2>
@@ -290,8 +298,9 @@
         permission can be declined or revoked at any time in your device
         settings; "cook in" mode works without it, and "dine out" falls
         back to a built-in list of sample restaurants. To remove the data stored on your
-        device, clear the app's storage or uninstall it. On iOS, protected IDs
-        in the Keychain can survive a reinstall. We do not keep room histories.
+        device, clear the app's storage or uninstall it. On iPhone, the protected
+        IDs described above can survive that. Choosing Leave group before you uninstall
+        clears the last room’s ID and token. We do not keep room histories.
         Contact us below about reports or sharing restrictions.
       </p>
 

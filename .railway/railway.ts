@@ -1,7 +1,7 @@
 // Railway Infrastructure as Code for the ForkIt server and website. Railway does not read
 // this file on deploy: changes take effect only through `railway config plan`
 // and `railway config apply`.
-import { defineRailway, github, project, service } from "railway/iac";
+import { defineRailway, github, project, service, volume } from "railway/iac";
 
 // Runtime inputs that require a Railway redeploy. Docs, store listings, and
 // client-only changes are excluded so merging them does not restart the server
@@ -61,10 +61,20 @@ export default defineRailway(() => {
     deploy: { restartPolicyType: "ON_FAILURE" as const, restartPolicyMaxRetries: 10 },
   };
 
-  const forkitServer = service("forkit-server", baseServiceConfig);
+  // Recipe reports and suspensions. These are the existing volumes, matched by
+  // name. Leaving one out makes an apply detach it, and leaving out its region or
+  // size makes the plan reset them. Any planned change to a volume is a stop sign.
+  const productionModeration = volume("forkit-production-recipe-moderation", { region: "sfo", sizeMB: 5000 });
+  const stagingModeration = volume("forkit-staging-recipe-moderation", { region: "sfo", sizeMB: 512 });
+
+  const forkitServer = service("forkit-server", {
+    ...baseServiceConfig,
+    volumeMounts: { "/data": productionModeration },
+  });
 
   const forkitServerStaging = service("forkit-server-staging", {
     ...baseServiceConfig,
+    volumeMounts: { "/data": stagingModeration },
     networking: {
       serviceDomains: {
         "forkit-server-staging.up.railway.app": {},
@@ -96,6 +106,6 @@ export default defineRailway(() => {
     // or writes them. The repo is public, so they must never land here.
     // (The CLI reads this key; railway 3.16's types don't declare it yet.)
     variables: { managed: false },
-    resources: [forkitServer, forkitServerStaging, forkitWebsite],
+    resources: [productionModeration, stagingModeration, forkitServer, forkitServerStaging, forkitWebsite],
   });
 });

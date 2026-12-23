@@ -494,4 +494,18 @@ describe("deploy inputs", () => {
       assert.deepEqual(missing.sort(), [...exceptions].sort());
     });
   }
+
+  it("keeps each room server's report storage attached with its live region and size", () => {
+    for (const [name, sizeMB, service] of [
+      ["forkit-production-recipe-moderation", 5000, "forkit-server"],
+      ["forkit-staging-recipe-moderation", 512, "forkit-server-staging"],
+    ]) {
+      const [, variable] = railway.match(
+        new RegExp(`const (\\w+) = volume\\("${name}", \\{ region: "sfo", sizeMB: ${sizeMB} \\}\\)`)) ?? [];
+      assert.ok(variable, `${name} is not declared`);
+      const config = railway.split(`service("${service}", {`)[1].split("\n  });")[0];
+      assert.ok(config.includes(`volumeMounts: { "/data": ${variable} }`), `${service} does not mount ${name}`);
+      assert.match(railway.split("resources: [")[1].split("]")[0], new RegExp(`\\b${variable}\\b`));
+    }
+  });
 });
