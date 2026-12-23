@@ -31,6 +31,29 @@ export function PlaceDetailsAttribution({ dish }: { dish: Dish }) {
   );
 }
 
+// One credit for a whole list, inside the same frame. Google asks for its name
+// at the top or bottom of the content, not on every row. A place that names
+// another provider still shows that one beside the place.
+export function ListAttribution({ dishes }: { dishes: Dish[] }) {
+  const places = dishes.some((dish) => dish.placeId && !dish.placeReference);
+  const chains = dishes.some((dish) => dish.menuSource === "spoonacular");
+  if (!places && !chains) return null;
+  return (
+    <View style={styles.row}>
+      {places && <>
+        <Text style={styles.quiet}>Names and addresses from</Text>
+        <Text style={styles.provider} numberOfLines={1}>Google Maps</Text>
+      </>}
+      {chains && (
+        <Text style={styles.quiet}>
+          {places ? "· " : ""}Some menus from{" "}
+          <Text style={styles.link} onPress={open("https://spoonacular.com/food-api")}>spoonacular</Text>
+        </Text>
+      )}
+    </View>
+  );
+}
+
 // Restaurant details still credit Google Maps when local artwork is shown.
 // Example dish photos come from Wikimedia Commons instead; their CC licenses
 // require author, license (linked), source (linked) and a note that we
@@ -98,6 +121,12 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontFamily: "Poppins_400Regular",
     color: Colors.text,
+    flexShrink: 1,
+  },
+  quiet: {
+    fontSize: 12,
+    fontFamily: "Poppins_400Regular",
+    color: Colors.textSecondary,
     flexShrink: 1,
   },
   link: {

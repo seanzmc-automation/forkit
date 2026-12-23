@@ -1,7 +1,7 @@
-import type { Deck, Dish, Meal, SampleReason } from "../lib/food-data";
+import type { Deck, Dish, Meal, Restaurant, SampleReason } from "../lib/food-data";
 import { shuffleDishes } from "../lib/food-data";
 import { chainMenusEnabled, fetchChainDishes, type ChainDish } from "./chain-menus";
-import { CUISINE_DISHES } from "./cuisine-dishes";
+import { alsoServes, CUISINE_DISHES, type SuggestedDish } from "./cuisine-dishes";
 import { curatedChainDishes } from "./curated-chains";
 import { examplePhotoFor, type DishPhoto } from "./dish-photos";
 import { acquirePlacesSlot } from "./limits";
@@ -87,17 +87,27 @@ function extractCuisine(types: string[]): string {
 const MORNING_TYPES = new Set(["breakfast_restaurant", "brunch_restaurant", "cafe", "coffee_shop", "bakery"]);
 const typeServes = (type: string, meal: Meal) => MORNING_TYPES.has(type) === (meal === "breakfast");
 
-// Suggested dishes per place, preferring ones no other place in this room
-// has been given yet.
+// Suggested dishes for every place in a deck, given each one's cuisine list.
+// No dish, and so no example photo, is dealt twice. Everyone gets a first dish
+// (the one a restaurant card opens on) before anyone gets a second. A place
+// whose cuisine has run out gets one repeat, marked to show no photo.
 const SUGGESTIONS_PER_PLACE = 3;
-function pickSuggestions<T extends { name: string }>(pool: T[], used: Set<string>): T[] {
-  const fresh = pickRandom(pool.filter((d) => !used.has(d.name)), SUGGESTIONS_PER_PLACE);
-  const picked = [
-    ...fresh,
-    ...pickRandom(pool.filter((d) => used.has(d.name)), SUGGESTIONS_PER_PLACE - fresh.length),
-  ];
-  picked.forEach((d) => used.add(d.name));
-  return picked;
+export function dealSuggestions(pools: SuggestedDish[][]): (SuggestedDish & { repeat?: boolean })[][] {
+  const used = new Set<string>();
+  const dealt: (SuggestedDish & { repeat?: boolean })[][] = pools.map(() => []);
+  // The shortest lists choose first: they have the fewest ways around a clash.
+  const order = pools.map((_, i) => i).sort((a, b) => pools[a].length - pools[b].length);
+  const give = (i: number, from: SuggestedDish[]) => {
+    const [pick] = pickRandom(from.filter((dish) => !used.has(dish.name)), 1);
+    if (!pick) return;
+    used.add(pick.name);
+    dealt[i].push(pick);
+  };
+  for (const i of order) give(i, pools[i]);
+  for (const i of order) if (!dealt[i].length) give(i, alsoServes(pools[i]));
+  for (let turn = 1; turn < SUGGESTIONS_PER_PLACE; turn++) for (const i of order) give(i, pools[i]);
+  for (const i of order) if (!dealt[i].length) dealt[i].push({ ...pickRandom(pools[i], 1)[0], repeat: true });
+  return dealt;
 }
 
 // Bar types say little about the food, so they count only when no other
@@ -114,7 +124,7 @@ export function suggestedDishesFor(
   cuisineLabel: string,
   meal: Meal,
   primaryType?: string
-): { name: string; desc: string }[] | null {
+): SuggestedDish[] | null {
   if (types.includes("fast_food_restaurant") || primaryType === "fast_food_restaurant") return null;
   const byPrimary = primaryType ? [primaryType, ...types.filter((t) => t !== primaryType)] : types;
   const ordered = [
@@ -373,10 +383,9 @@ async function searchBatch(
       console.log(`Chain menu items for ${chainMenus.size}/${places.length} places`);
     }
 
-    // Suggested dishes already given to a place in this room: several
-    // "American" places would otherwise all get Mac & Cheese with the same
-    // example photo.
-    const usedSuggestions = new Set<string>();
+    // Suggestions are dealt once every place that needs them is known, so
+    // several "American" places can't all open on the same example photo.
+    const cards: { shared: Restaurant; menu?: GroundedMenu; pool?: SuggestedDish[]; ready?: Dish[] }[] = [];
 
     for (let pi = 0; pi < places.length; pi++) {
       const place = places[pi];
@@ -423,7 +432,7 @@ async function searchBatch(
       if (types.includes("fast_food_restaurant")) counts.fastFoodKept++;
 
       if (chainItems) {
-        chainItems.forEach((item, di) => {
+        cards.push({ shared, ready: chainItems.map((item, di) => {
           const dish = {
             ...shared,
             id: `${place.id}_${di}`,
@@ -431,20 +440,28 @@ async function searchBatch(
             description: "",
             menuSource: item.source,
           };
-          dishes.push(item.image ? { ...dish, image: item.image } : withMenuArtwork(dish));
-        });
+          return item.image ? { ...dish, image: item.image } : withMenuArtwork(dish);
+        }) });
         continue;
       }
+      cards.push({ shared, menu, pool: menu ? undefined : suggestions! });
+    }
 
-      const selectedDishes = menu ? menu.dishes : pickSuggestions(suggestions!, usedSuggestions);
-      selectedDishes.forEach((item, di) => {
+    const suggested = dealSuggestions(cards.flatMap(({ pool }) => (pool ? [pool] : [])));
+    for (const { shared, menu, pool, ready } of cards) {
+      if (ready) {
+        dishes.push(...ready);
+        continue;
+      }
+      const selected: (SuggestedDish & { repeat?: boolean })[] = pool ? suggested.shift()! : menu!.dishes;
+      selected.forEach((item, di) => {
         // Licensed examples belong only to explicitly labeled suggestions.
-        const example = menu ? undefined : examplePhotoFor(item.name);
+        const example = menu || item.repeat ? undefined : examplePhotoFor(item.name);
         const dish = {
           ...shared,
-          id: `${place.id}_${di}`,
+          id: `${shared.placeId}_${di}`,
           name: item.name,
-          description: item.desc || `Popular at ${restaurantName}`,
+          description: item.desc || `Popular at ${shared.restaurant}`,
           suggested: !menu,
           groundedSources: menu?.sources,
         };

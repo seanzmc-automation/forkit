@@ -50,8 +50,9 @@ import {
   websiteRedirect,
 } from "../server/origin";
 import { attachWebSocket } from "../server/ws";
-import { sanitizePlaceAttributions, suggestedDishesFor } from "../server/places";
-import { CUISINE_DISHES } from "../server/cuisine-dishes";
+import { dealSuggestions, sanitizePlaceAttributions, suggestedDishesFor } from "../server/places";
+import { alsoServes, CUISINE_DISHES } from "../server/cuisine-dishes";
+import { examplePhotoFor } from "../server/dish-photos";
 import type { Dish } from "../lib/food-data";
 import { cardCount, dealDeck } from "../server/matching";
 import { safeGoogleMapsUrl, safeHttpsUrl, safeTelUrl, safeWebUrl } from "../shared/safe-url";
@@ -1236,6 +1237,30 @@ describe("suggested dishes by place type", () => {
     // Bahama Breeze's real types, 2026-12-14: a named cuisine beats the bar type.
     const bahama = ["caribbean_restaurant", "latin_american_restaurant", "cocktail_bar", "bar_and_grill", "seafood_restaurant", "chicken_restaurant", "meal_takeaway", "bar"];
     assert.equal(suggestedDishesFor(bahama, "Caribbean Restaurant", "dinner", "caribbean_restaurant"), CUISINE_DISHES.Seafood);
+  });
+
+  it("never shows one example photo on two restaurants, however many share a cuisine", () => {
+    for (const [cuisine, places] of [["American", 14], ["Mexican", 5], ["Pizza", 5], ["Sushi", 5]] as const) {
+      const dealt = dealSuggestions(Array.from({ length: places }, () => CUISINE_DISHES[cuisine]));
+      const names = dealt.flat().map(dish => dish.name);
+      assert.equal(new Set(names).size, names.length, cuisine);
+      assert.ok(dealt.every(dishes => dishes.length > 0 && dishes.length <= 3), cuisine);
+      assert.ok(dealt.flat().every(dish => !dish.repeat), cuisine);
+    }
+    // Three to a place while there are enough to go around.
+    assert.deepEqual(dealSuggestions(Array(4).fill(CUISINE_DISHES.American)).map(d => d.length), [3, 3, 3, 3]);
+    // Past that, a place keeps its card but gives up the photo.
+    const crowded = dealSuggestions(Array(7).fill(CUISINE_DISHES.Mexican));
+    assert.ok(crowded.every(dishes => dishes.length === 1));
+    assert.equal(crowded.flat().filter(dish => dish.repeat).length, 2);
+  });
+
+  it("has a photo for every dish a full cuisine borrows", () => {
+    for (const pool of Object.values(CUISINE_DISHES)) {
+      for (const dish of [...pool, ...alsoServes(pool)]) assert.ok(examplePhotoFor(dish.name), dish.name);
+    }
+    const names = alsoServes(CUISINE_DISHES.American).map(dish => dish.name);
+    assert.equal(names.length, 10);
   });
 
   it("still skips fast food and morning types at dinner", () => {

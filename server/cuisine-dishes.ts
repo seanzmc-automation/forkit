@@ -178,3 +178,39 @@ export const CUISINE_DISHES: Record<string, { name: string; desc: string }[]> = 
     { name: "Jackfruit Tacos", desc: "Pulled jackfruit, slaw, avocado crema, pickled onion, corn tortilla" },
   ],
 };
+
+// Dishes a place could plausibly serve, used only when its neighbors have
+// already taken every dish of its own cuisine. Each has its own photo.
+const ALSO_SERVES: Record<string, string[]> = {
+  American: ["Classic Cheeseburger", "Bacon BBQ Burger", "Mushroom Swiss Burger", "Club Sandwich", "Grilled Cheese Deluxe",
+    "Veggie Burger", "Smoked Wings", "Pulled Pork Sandwich", "Fish & Chips", "Grilled Salmon"],
+  Burgers: ["Smash Burger", "Veggie Burger", "Impossible Burger", "Chicken Tenders"],
+  Sandwiches: ["Reuben Sandwich", "Philly Cheesesteak", "Pulled Pork Sandwich"],
+  BBQ: ["BBQ Ribs", "Mac & Cheese"],
+  Steakhouse: ["Steak Frites", "Cobb Salad", "Grilled Salmon"],
+  Seafood: ["Fish Tacos", "Grilled Sea Bass"],
+  Pizza: ["Italian Sub", "Chicken Parmigiana"],
+  Italian: ["Pepperoni Pizza", "Shrimp Scampi", "Meat Lovers Pizza"],
+  Japanese: ["Spicy Tuna Roll", "Rainbow Roll", "Miso Ramen"],
+  Sushi: ["Salmon Sashimi", "Dragon Roll"],
+  Ramen: ["Chicken Katsu Curry"],
+  Greek: ["Falafel Platter", "Mezze Board", "Kebab Platter"],
+  Mediterranean: ["Lamb Gyro", "Greek Salad", "Souvlaki Platter"],
+  Turkish: ["Kebab Platter", "Lamb Shawarma", "Mezze Board"],
+  Vegetarian: ["Falafel Platter", "Impossible Burger"],
+  Vegan: ["Buddha Bowl", "Falafel Platter"],
+  Cafe: ["Breakfast Sandwich", "Fresh Croissant Plate", "Quiche Lorraine", "Latte & Pastry"],
+  Coffee: ["Fresh Croissant Plate", "Avocado Toast", "Acai Bowl"],
+  Bakery: ["Breakfast Sandwich", "Latte & Pastry"],
+  Breakfast: ["French Toast", "Breakfast Sandwich", "Chicken & Waffles"],
+  Brunch: ["Pancake Stack", "Avocado Toast", "Eggs Benedict"],
+};
+
+export type SuggestedDish = { name: string; desc: string };
+
+const BY_NAME = new Map(Object.values(CUISINE_DISHES).flat().map((dish) => [dish.name, dish]));
+
+export function alsoServes(pool: SuggestedDish[]): SuggestedDish[] {
+  const cuisine = Object.keys(CUISINE_DISHES).find((key) => CUISINE_DISHES[key] === pool);
+  return (ALSO_SERVES[cuisine ?? ""] ?? []).flatMap((name) => BY_NAME.get(name) ?? []);
+}

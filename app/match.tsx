@@ -318,7 +318,7 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
 
         {swipes.length > 0 && (
           <Animated.View entering={FadeInDown.delay(550)}>
-            <SwipeReview swipes={swipes} />
+            <SwipeReview swipes={swipes} heading="Your swipes" />
           </Animated.View>
         )}
 

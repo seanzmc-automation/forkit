@@ -25,7 +25,7 @@ import { SampleRoomNotice } from "./SampleRoomNotice";
 import { SessionPanel } from "./SessionPanel";
 import { SheetButton, SwipeSheet, sheetStyles } from "./SwipeSheet";
 import { SwipeCoach, type SwipeCue } from "./SwipeCoach";
-import { SwipeReview } from "./SwipeReview";
+import { LikedList, SwipeReview } from "./SwipeReview";
 import { dineRequest, preferredDineSettings, rememberDineSettings, type DineSettings } from "@/lib/dine-out";
 import { mealForTime, shuffleDishes, shuffleRecipes, type Dish, type SessionMode } from "@/lib/food-data";
 import { getRoomIdentity, type RoomIdentity } from "@/lib/member-id";
@@ -60,7 +60,7 @@ import {
 import { useSwipeRoom } from "@/lib/use-swipe-room";
 import type { SessionState, WsMessage } from "@/lib/websocket";
 
-type Panel = "recipes" | "friends" | "settings" | "round" | "switch" | "likes" | "history" | "detail" | "sample" | null;
+type Panel = "recipes" | "friends" | "settings" | "round" | "switch" | "leave" | "likes" | "history" | "detail" | "sample" | null;
 type Tour = { step: TourStep; deck: DeckState };
 const LAST_MODE = "lastSoloMode";
 
@@ -559,6 +559,11 @@ export function SwipeScreen({
       switchDeck(personal.current["cook-in"] ?? cookDeck());
     }
   }
+  function askToLeave() {
+    // A room that has ended has nothing left to lose.
+    if (lost) leaveGroup();
+    else open("leave");
+  }
   function leaveBlockedRoom() {
     // A block may finish after the voter has moved to a different room.
     if (mounted.current && roomStateRef.current.deck.code === deck.code) leaveGroup();
@@ -690,7 +695,10 @@ export function SwipeScreen({
   const cook = deck.mode === "cook-in";
   const otherMode = cook ? "Dine Out" : "Cook In";
   const unit = cook ? "recipe" : byDish ? "dish" : "place";
-  const groupLabel = deck.shared && members.length ? `Friends (${members.length})` : "Friends";
+  // Count the friends who joined, not this person. Zero means nobody has yet.
+  const friends = members.filter((m) => m.id !== userId).length;
+  const waitingForFriends = deck.shared && !lost && members.length > 0 && !friends;
+  const groupLabel = deck.shared && members.length ? `Friends (${friends})` : "Friends";
   const available = width - insets.left - insets.right;
   // On small phones and at larger text sizes, keep the full tap target
   // by putting help in the existing row above the card.
@@ -699,7 +707,7 @@ export function SwipeScreen({
   const headerWidth = available - (helpBesideSound ? 46 : 0);
   const compactGroupHeader = headerWidth < (deck.shared ? 420 : 380) || fontScale > 1.05;
   const compactFriends = headerWidth < 360 || (headerWidth < 400 && fontScale > 1);
-  const countOnly = deck.shared && compactFriends && (fontScale > 1 || available < (members.length > 9 ? 400 : 390));
+  const countOnly = deck.shared && compactFriends && (fontScale > 1 || available < (friends > 9 ? 400 : 390));
   const narrow = available < 360 || (available < 400 && fontScale > 1.1);
   const friendsIconOnly = !deck.shared && available < 345 && fontScale > 1.05;
   // Dim only for waits a person can notice. A card sliding away or a mode
@@ -727,6 +735,7 @@ export function SwipeScreen({
     settings: "Nearby restaurants",
     round: "This round",
     switch: `Switch to ${otherMode}?`,
+    leave: "Leave this group?",
     likes: sideBar ? "Your likes (" + likes.length + ")" : "Your likes",
     sample: "Sample restaurants",
     detail: detail?.name ?? "",
@@ -994,7 +1003,7 @@ export function SwipeScreen({
           >
             <Ionicons name="people-outline" size={tablet ? 24 : 19} color={Colors.accent} />
             {!friendsIconOnly && <Text maxFontSizeMultiplier={tablet ? 1.6 : compactFriends ? 1.1 : 1.15} style={s.controlText}>
-              {countOnly ? members.length : groupLabel}
+              {countOnly && members.length ? friends : groupLabel}
             </Text>}
           </CuePressable>
           </View>
@@ -1046,6 +1055,7 @@ export function SwipeScreen({
         {(!sideBar || deck.shared) && <View pointerEvents={tour ? "none" : "auto"} aria-hidden={!!tour} style={s.footer}>
           {deck.shared && cards.length > 0 && (
             <Text style={s.hint}>
+              {waitingForFriends ? "No friends here yet · " : ""}
               {finalRound ? "Final round · " : deck.round > 1 ? "Round " + deck.round + " · " : ""}
               {count}/{cards.length} {unit}{cards.length !== 1 && (unit === "dish" ? "es" : "s")}
             </Text>
@@ -1101,7 +1111,7 @@ export function SwipeScreen({
               else void invite(who, consent);
             }}
             onJoin={join}
-            onLeave={leaveGroup}
+            onLeave={askToLeave}
             onHistory={() => open("history")}
             onClose={() => open(null)}
           />
@@ -1140,19 +1150,22 @@ export function SwipeScreen({
               if (tour) advanceTour("friends");
               open(null);
             }} />
-            <SheetButton label="Leave group" onPress={leaveGroup} disabled={!!tour} />
+            <SheetButton label="Leave group" onPress={askToLeave} disabled={!!tour} />
           </>
         )}
-        {panel === "likes" &&
-          likes.map(({ dish: liked }) => (
-            <View key={liked.id}>
-              <SheetButton label={liked.mode === "cook-in" ? liked.name :
-                [liked.name, liked.restaurant, liked.address].filter(Boolean).join(" · ")} onPress={() => viewDetails(liked)} />
-              <GroundedSource dish={liked} />
-              <PlacesAttribution dish={liked} photoShown={false} />
-            </View>
-          ))}
-        {panel === "history" && <SwipeReview swipes={deck.history} />}
+        {panel === "leave" && (
+          <>
+            <Text style={s.switchCopy}>
+              {friends
+                ? `Your group keeps swiping without you, and your votes stop counting. You can come back with the code ${deck.code}.`
+                : "No one else is here. Leaving closes this room, and its invite link stops working."}
+            </Text>
+            <SheetButton primary label="Stay in the group" onPress={() => open("friends")} />
+            <SheetButton label="Leave group" onPress={leaveGroup} />
+          </>
+        )}
+        {panel === "likes" && <LikedList dishes={likes.map((like) => like.dish)} onOpen={viewDetails} />}
+        {panel === "history" && <SwipeReview swipes={deck.history} onOpen={viewDetails} />}
         {panel === "detail" &&
           detail &&
           (detail.mode === "cook-in" ? (
