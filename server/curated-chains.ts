@@ -67,6 +67,7 @@ const CHAINS: { names: string[]; dishes: CuratedDish[] }[] = [
       d("Nachos BellGrande"),
       d("Burrito Supreme"),
       d("Cheesy Gordita Crunch"),
+      d("Cheese Quesadilla"),
       d("Chicken Quesadilla"),
       b("Breakfast Crunchwrap"),
     ],
@@ -80,6 +81,7 @@ const CHAINS: { names: string[]; dishes: CuratedDish[] }[] = [
       d("Classic Chicken Sandwich"),
       d("Jr. Bacon Cheeseburger"),
       b("Breakfast Baconator"),
+      b("Bacon, Egg & Cheese English Muffin"),
       b("Honey Butter Chicken Biscuit"),
     ],
   },
@@ -101,6 +103,7 @@ const CHAINS: { names: string[]; dishes: CuratedDish[] }[] = [
       d("Italian B.M.T."),
       d("Meatball Marinara"),
       d("Spicy Italian"),
+      d("Black Forest Ham"),
       d("Steak & Cheese"),
       d("Turkey Breast"),
       d("Tuna"),
@@ -109,6 +112,7 @@ const CHAINS: { names: string[]; dishes: CuratedDish[] }[] = [
   {
     names: ["Chipotle", "Chipotle Mexican Grill"],
     dishes: [
+      d("Chicken Burrito Bowl"),
       d("Chicken Burrito"),
       d("Steak Burrito Bowl"),
       d("Carnitas Tacos"),
@@ -205,6 +209,7 @@ const CHAINS: { names: string[]; dishes: CuratedDish[] }[] = [
       d("Cheeseburger"),
       d("Bacon Cheeseburger"),
       d("Little Bacon Burger"),
+      d("Hamburger"),
       d("Cheese Dog"),
       d("Veggie Sandwich"),
     ],
@@ -242,6 +247,7 @@ const CHAINS: { names: string[]; dishes: CuratedDish[] }[] = [
   {
     names: ["Wingstop"],
     dishes: [
+      d("Classic Wings"),
       d("Lemon Pepper Wings"),
       d("Original Hot Wings"),
       d("Garlic Parmesan Boneless Wings"),
@@ -276,6 +282,7 @@ const CHAINS: { names: string[]; dishes: CuratedDish[] }[] = [
     names: ["Jersey Mike's", "Jersey Mike's Subs"],
     dishes: [
       d("The Original Italian"),
+      d("Jersey Shore's Favorite"),
       d("Big Kahuna Cheese Steak"),
       d("Chipotle Cheese Steak"),
       d("Club Supreme"),
@@ -290,6 +297,7 @@ const CHAINS: { names: string[]; dishes: CuratedDish[] }[] = [
       d("Italian Night Club"),
       d("Beach Club"),
       d("Turkey Tom"),
+      d("J.J.B.L.T."),
       d("The Gargantuan"),
     ],
   },
@@ -478,6 +486,7 @@ const CHAINS: { names: string[]; dishes: CuratedDish[] }[] = [
   {
     names: ["Cracker Barrel", "Cracker Barrel Old Country Store"],
     dishes: [
+      d("Southern Fried Chicken"),
       d("Chicken n' Dumplins"),
       d("Meatloaf"),
       d("Country Fried Steak"),
@@ -543,6 +552,7 @@ const CHAINS: { names: string[]; dishes: CuratedDish[] }[] = [
       d("Sirloin Steak"),
       d("Ft. Worth Ribeye"),
       d("Dallas Filet"),
+      d("Steak Kabob"),
       d("Fall-Off-The-Bone Ribs"),
       d("Grilled BBQ Chicken"),
     ],
@@ -622,6 +632,7 @@ const CHAINS: { names: string[]; dishes: CuratedDish[] }[] = [
     names: ["Steak 'n Shake"],
     dishes: [
       d("Original Double 'n Cheese Steakburger"),
+      d("Single Steakburger with Cheese"),
       d("Frisco Melt"),
       d("Garlic Double Steakburger"),
       d("Chili 3-Way"),

@@ -7,6 +7,22 @@
     "pageUrl": "https://commons.wikimedia.org/wiki/File:2017-10-04_21_29_29_Honey-barbecue_boneless_buffalo_wings_with_ranch_dressing_and_celery_stalks_at_the_Applebee%27s_on_Virginia_State_Route_7_(Harry_Byrd_Highway)_in_Countryside,_Loudoun_County,_Virginia.jpg",
     "version": "1f592ace1a"
   },
+  "applebee-s-bourbon-street-chicken-and-shrimp": {
+    "file": "dishes/approved/applebee-s-bourbon-street-chicken-and-shrimp-d5e78ded2d.jpg",
+    "author": "3steph14",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Applebee%27s_meal.jpg",
+    "version": "d5e78ded2d"
+  },
+  "arby-s-beef-n-cheddar": {
+    "file": "dishes/approved/arby-s-beef-n-cheddar-4d3abca206.jpg",
+    "author": "ChildofMidnight at en.wikipedia",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Arby%27s_cheddar_melt.jpg",
+    "version": "4d3abca206"
+  },
   "arby-s-classic-roast-beef": {
     "file": "dishes/approved/arby-s-classic-roast-beef-976a8d6aba.jpg",
     "author": "Lenin and McCarthy, BillyTFried",
@@ -14,6 +30,22 @@
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
     "pageUrl": "https://commons.wikimedia.org/wiki/File:Arbys_Roast_Beef_Sandwich.jpg",
     "version": "976a8d6aba"
+  },
+  "buffalo-wild-wings-boneless-wings": {
+    "file": "dishes/approved/buffalo-wild-wings-boneless-wings-3d0af1779d.jpg",
+    "author": "Willis Lam",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Buffalo_Wild_Wings_Parmesan_Garlic_Boneless_Wings_(16083476037).jpg",
+    "version": "3d0af1779d"
+  },
+  "buffalo-wild-wings-traditional-wings": {
+    "file": "dishes/approved/buffalo-wild-wings-traditional-wings-14ad6a896a.jpg",
+    "author": "Clotee Pridgen Allochuku",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Buffalo_Wild_Wings_-_33549464081.jpg",
+    "version": "14ad6a896a"
   },
   "burger-king-croissan-wich": {
     "file": "dishes/approved/burger-king-croissan-wich-17c5285acb.jpg",
@@ -71,6 +103,31 @@
     "pageUrl": "https://commons.wikimedia.org/wiki/File:2022-04-13_19_17_09_Chicken_nuggets_from_Chick-fil-A_at_the_Wingate_by_Wyndham_hotel_in_Chantilly,_Fairfax_County,_Virginia.jpg",
     "version": "8efef3b49a"
   },
+  "chipotle-chicken-burrito-bowl": {
+    "file": "dishes/approved/chipotle-chicken-burrito-bowl-bfbe306b53.jpg",
+    "author": "Sarah Stierch",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Chipotle_burrito_bowl_-_October_2024_-_Sarah_Stierch.jpg",
+    "version": "bfbe306b53"
+  },
+  "cracker-barrel-chicken-n-dumplins": {
+    "file": "dishes/approved/cracker-barrel-chicken-n-dumplins-79cd5485b3.jpg",
+    "author": "Chris Light",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Chicken_%26_dumplings_953.jpg",
+    "version": "79cd5485b3",
+    "cropped": true
+  },
+  "cracker-barrel-southern-fried-chicken": {
+    "file": "dishes/approved/cracker-barrel-southern-fried-chicken-2489302246.jpg",
+    "author": "Chris Light",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Southern_Fried_3951.jpg",
+    "version": "2489302246"
+  },
   "culver-s-crispy-chicken-sandwich": {
     "file": "dishes/approved/culver-s-crispy-chicken-sandwich-a673141fdb.jpg",
     "author": "JackFromWisconsin",
@@ -121,6 +178,23 @@
     "pageUrl": "https://commons.wikimedia.org/wiki/File:MOONS_OVER_MY_HAMMY.jpg",
     "version": "307a29bdcc"
   },
+  "el-pollo-loco-fire-grilled-chicken": {
+    "file": "dishes/approved/el-pollo-loco-fire-grilled-chicken-743cef0d71.jpg",
+    "author": "Self",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:El_Pollo_Loco_Meal.jpg",
+    "version": "743cef0d71",
+    "cropped": true
+  },
+  "firehouse-subs-firehouse-meatball": {
+    "file": "dishes/approved/firehouse-subs-firehouse-meatball-e07486040e.jpg",
+    "author": "Dough4872",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Firehouse_Subs_medium_meatball_sub.jpeg",
+    "version": "e07486040e"
+  },
   "five-guys-bacon-cheeseburger": {
     "file": "dishes/approved/five-guys-bacon-cheeseburger-56a8e61a5b.jpg",
     "author": "Ser Amantio di Nicolao",
@@ -136,6 +210,15 @@
     "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
     "pageUrl": "https://commons.wikimedia.org/wiki/File:Five_Guys_cheeseburger.jpg",
     "version": "c242f67024"
+  },
+  "five-guys-hamburger": {
+    "file": "dishes/approved/five-guys-hamburger-d90d08d5ec.jpg",
+    "author": "Famartin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:2020-04-19_18_54_47_A_hamburger_and_french_fries_on_a_paper_plate_from_Five_Guys_in_the_Franklin_Farm_section_of_Oak_Hill,_Fairfax_County,_Virginia.jpg",
+    "version": "d90d08d5ec",
+    "cropped": true
   },
   "five-guys-veggie-sandwich": {
     "file": "dishes/approved/five-guys-veggie-sandwich-9b0fe9b1c7.jpg",
@@ -177,6 +260,22 @@
     "pageUrl": "https://commons.wikimedia.org/wiki/File:In_n_out_double-double.jpg",
     "version": "9c822e8bac"
   },
+  "in-n-out-hamburger": {
+    "file": "dishes/approved/in-n-out-hamburger-6255ea97bd.jpg",
+    "author": "Willis Lam",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:In-N-Out_Hamburger_(43652597142).jpg",
+    "version": "6255ea97bd"
+  },
+  "jack-in-the-box-breakfast-jack": {
+    "file": "dishes/approved/jack-in-the-box-breakfast-jack-1d20a6a775.jpg",
+    "author": "Willis Lam",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Jack_In_The_Box_Breakfast_Sandwich_(close_up)_(15299810211).jpg",
+    "version": "1d20a6a775"
+  },
   "jack-in-the-box-jumbo-jack": {
     "file": "dishes/approved/jack-in-the-box-jumbo-jack-a78eac890e.jpg",
     "author": "Willis Lam",
@@ -184,6 +283,32 @@
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
     "pageUrl": "https://commons.wikimedia.org/wiki/File:Jack_In_The_Box_Jumbo_Jack_(close_up)_(15620925278).jpg",
     "version": "a78eac890e"
+  },
+  "jack-in-the-box-supreme-croissant": {
+    "file": "dishes/approved/jack-in-the-box-supreme-croissant-3bc1e06180.jpg",
+    "author": "Willis Lam",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Jack_In_The_Box_Supreme_and_Sausage_Croissants_(26120987648).jpg",
+    "version": "3bc1e06180",
+    "cropped": true
+  },
+  "jersey-mike-s-jersey-shore-s-favorite": {
+    "file": "dishes/approved/jersey-mike-s-jersey-shore-s-favorite-34899b4910.jpg",
+    "author": "Ser Amantio di Nicolao",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Jersey_Shore%27s_Favorite_at_Jersey_Mike%27s_(provolone,_ham,_and_cappacuolo).jpg",
+    "version": "34899b4910",
+    "cropped": true
+  },
+  "jimmy-john-s-j-j-b-l-t": {
+    "file": "dishes/approved/jimmy-john-s-j-j-b-l-t-dc0a9b7297.jpg",
+    "author": "Willis Lam",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Jimmy_John%27s_8-inch_JJBLT_(29822324851).jpg",
+    "version": "dc0a9b7297"
   },
   "kfc-extra-crispy-chicken": {
     "file": "dishes/approved/kfc-extra-crispy-chicken-11c92c1537.jpg",
@@ -294,6 +419,14 @@
     "pageUrl": "https://commons.wikimedia.org/wiki/File:McDonald%27s_Quarter_Pounder_with_Cheese,_United_States.jpg",
     "version": "ff9540f8ab"
   },
+  "noodles-and-company-wisconsin-mac-and-cheese": {
+    "file": "dishes/approved/noodles-and-company-wisconsin-mac-and-cheese-08d0cb57c1.jpg",
+    "author": "Bjorn Watland",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Noodles_%26_Company_macaroni.jpg",
+    "version": "08d0cb57c1"
+  },
   "olive-garden-fettuccine-alfredo": {
     "file": "dishes/approved/olive-garden-fettuccine-alfredo-f175c81bf0.jpg",
     "author": "Famartin",
@@ -350,6 +483,39 @@
     "pageUrl": "https://commons.wikimedia.org/wiki/File:Popeye%27s_Louisiana_Kitchen_Chicken_Tenders_(16142076466).jpg",
     "version": "5f37bbe0d7"
   },
+  "popeyes-classic-chicken-sandwich": {
+    "file": "dishes/approved/popeyes-classic-chicken-sandwich-9623193cb9.jpg",
+    "author": "Daiisyy",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Popeyes_chicken_sandwich.jpg",
+    "version": "9623193cb9",
+    "cropped": true
+  },
+  "portillo-s-chicago-style-hot-dog": {
+    "file": "dishes/approved/portillo-s-chicago-style-hot-dog-f944cf665d.jpg",
+    "author": "Meghann Marco (flickr user Meg Marco)",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Chicago-style_hot_dog.jpg",
+    "version": "f944cf665d"
+  },
+  "portillo-s-italian-beef": {
+    "file": "dishes/approved/portillo-s-italian-beef-4a55e551c6.jpg",
+    "author": "scaredy_kat",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Portillos_Italian_Beef_Sandwich.jpg",
+    "version": "4a55e551c6"
+  },
+  "portillo-s-maxwell-street-polish": {
+    "file": "dishes/approved/portillo-s-maxwell-street-polish-59c4af65d6.jpg",
+    "author": "SimLibrarian",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Maxwell_Street_Polish_from_Portillo%27s_01.jpg",
+    "version": "59c4af65d6"
+  },
   "raising-cane-s-3-finger-combo": {
     "file": "dishes/approved/raising-cane-s-3-finger-combo-bd0b69dfb1.jpg",
     "author": "Shoshanah",
@@ -373,6 +539,23 @@
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "pageUrl": "https://commons.wikimedia.org/wiki/File:The_Box_Combo.jpg",
     "version": "bce455a066"
+  },
+  "raising-cane-s-the-sandwich-combo": {
+    "file": "dishes/approved/raising-cane-s-the-sandwich-combo-49195cbc9d.jpg",
+    "author": "Sarrail",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:The_3_Finger_Combo_at_Raising_Cane%E2%80%99s_in_Bloomington,_Indiana.jpg",
+    "version": "49195cbc9d",
+    "cropped": true
+  },
+  "red-robin-gourmet-cheeseburger": {
+    "file": "dishes/approved/red-robin-gourmet-cheeseburger-319921d73f.jpg",
+    "author": "Mike Gonzalez (TheCoffee)",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Red_Robin_burger.jpg",
+    "version": "319921d73f"
   },
   "shake-shack-chicken-shack": {
     "file": "dishes/approved/shake-shack-chicken-shack-d8754cee66.jpg",
@@ -399,6 +582,40 @@
     "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
     "pageUrl": "https://commons.wikimedia.org/wiki/File:%27Shroom_Burger_(Shake_Shack)_2024.JPG",
     "version": "912367b91f"
+  },
+  "smashburger-bbq-bacon-cheddar": {
+    "file": "dishes/approved/smashburger-bbq-bacon-cheddar-4278d625d7.jpg",
+    "author": "Celeste Lindell",
+    "license": "CC BY 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Smashburger_BBQ_bacon_cheddar_burger_with_deep-fried_onions_(1).jpg",
+    "version": "4278d625d7"
+  },
+  "smashburger-truffle-mushroom-swiss": {
+    "file": "dishes/approved/smashburger-truffle-mushroom-swiss-0635c7a2e5.jpg",
+    "author": "5chw4r7z",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Smashburger_(8739484384).jpg",
+    "version": "0635c7a2e5",
+    "cropped": true
+  },
+  "steak-n-shake-single-steakburger-with-cheese": {
+    "file": "dishes/approved/steak-n-shake-single-steakburger-with-cheese-62c787f585.jpg",
+    "author": "Sarah Stierch",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Steak_%27n_Shake_-_October_2023_-_Sarah_Stierch_03.jpg",
+    "version": "62c787f585",
+    "cropped": true
+  },
+  "subway-black-forest-ham": {
+    "file": "dishes/approved/subway-black-forest-ham-f9f95b914c.jpg",
+    "author": "Famartin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:2019-10-19_19_31_55_A_black_forest_ham_foot-long_sandwich_from_Subway_with_American_cheese,_black_olives,_cucumbers,_lettuce,_pickles,_tomatoes,_red_onions,_regular_mayonnaise,_oil,_red_wine_vinegar.jpg",
+    "version": "f9f95b914c"
   },
   "subway-meatball-marinara": {
     "file": "dishes/approved/subway-meatball-marinara-2edc7405cd.jpg",
@@ -433,6 +650,14 @@
     "pageUrl": "https://commons.wikimedia.org/wiki/File:Chalupa_taco_bell.jpg",
     "version": "f7c416ffdc"
   },
+  "taco-bell-cheese-quesadilla": {
+    "file": "dishes/approved/taco-bell-cheese-quesadilla-181c7c0888.jpg",
+    "author": "Famartin",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:2019-01-22_21_01_02_A_cheese_quesadilla_from_Taco_Bell_in_the_Franklin_Farm_section_of_Oak_Hill,_Fairfax_County,_Virginia.jpg",
+    "version": "181c7c0888"
+  },
   "taco-bell-mexican-pizza": {
     "file": "dishes/approved/taco-bell-mexican-pizza-d8457ba7e8.jpg",
     "author": "Famartin",
@@ -448,6 +673,56 @@
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "pageUrl": "https://commons.wikimedia.org/wiki/File:2021-10-09_21_29_14_Taco_Bell_nachos_at_the_Royal_Kona_Resort_in_Kailua-Kona,_Hawaii_County,_Hawaii.jpg",
     "version": "392750f071"
+  },
+  "texas-roadhouse-steak-kabob": {
+    "file": "dishes/approved/texas-roadhouse-steak-kabob-b5c0214288.jpg",
+    "author": "JBTHEMILKER",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Texas_Roadhouse_2.jpg",
+    "version": "b5c0214288",
+    "cropped": true
+  },
+  "tgi-fridays-loaded-potato-skins": {
+    "file": "dishes/approved/tgi-fridays-loaded-potato-skins-29ffaa9d72.jpg",
+    "author": "Ser Amantio di Nicolao",
+    "license": "CC0",
+    "licenseUrl": "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Loaded_potato_skins_topped_with_cheese_and_bacon_bits_and_served_with_ranch_dressing.jpg",
+    "version": "29ffaa9d72"
+  },
+  "the-cheesecake-factory-avocado-eggrolls": {
+    "file": "dishes/approved/the-cheesecake-factory-avocado-eggrolls-536e109f49.jpg",
+    "author": "User:jpp44345",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Avocado_Eggrolls_from_Cheesecake_Factory.jpeg",
+    "version": "536e109f49"
+  },
+  "waffle-house-all-star-special": {
+    "file": "dishes/approved/waffle-house-all-star-special-9a3f2dee37.jpg",
+    "author": "Thisisthestoryofagirl",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Waffle_House_All_Star.jpg",
+    "version": "9a3f2dee37"
+  },
+  "waffle-house-classic-waffle": {
+    "file": "dishes/approved/waffle-house-classic-waffle-6c8c3be889.jpg",
+    "author": "Michael Rivera",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Waffle,_Baytree_Waffle_House,_Remerton.jpg",
+    "version": "6c8c3be889"
+  },
+  "wendy-s-bacon-egg-and-cheese-english-muffin": {
+    "file": "dishes/approved/wendy-s-bacon-egg-and-cheese-english-muffin-cf3ca9d1e6.jpg",
+    "author": "John Phelan",
+    "license": "CC BY 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Bacon_Egg_and_Cheese_Sandwich_at_Wendys,_Lost_Mountain_GA.jpg",
+    "version": "cf3ca9d1e6",
+    "cropped": true
   },
   "wendy-s-jr-bacon-cheeseburger": {
     "file": "dishes/approved/wendy-s-jr-bacon-cheeseburger-2b5da2c6ce.jpg",
@@ -465,6 +740,15 @@
     "pageUrl": "https://commons.wikimedia.org/wiki/File:2020-03-25_20_29_59_A_Spicy_Chicken_Sandwich_from_Wendy%27s_in_the_Franklin_Farm_section_of_Oak_Hill,_Fairfax_County,_Virginia.jpg",
     "version": "e024b40be1"
   },
+  "whataburger-whataburger": {
+    "file": "dishes/approved/whataburger-whataburger-ed706ffa9e.jpg",
+    "author": "Whiskey5jda",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Whataburger_food.jpg",
+    "version": "ed706ffa9e",
+    "cropped": true
+  },
   "white-castle-cheese-slider": {
     "file": "dishes/approved/white-castle-cheese-slider-319735f1a3.jpg",
     "author": "Famartin",
@@ -472,5 +756,14 @@
     "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
     "pageUrl": "https://commons.wikimedia.org/wiki/File:2021-07-23_18_53_02_A_slider_at_the_White_Castle_on_Piaget_Avenue_in_Clifton,_Passaic_County,_New_Jersey.jpg",
     "version": "319735f1a3"
+  },
+  "wingstop-classic-wings": {
+    "file": "dishes/approved/wingstop-classic-wings-3f7ea8b64d.jpg",
+    "author": "3HeadedMonster",
+    "license": "CC BY-SA 2.5",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Wingstop_wings.jpg",
+    "version": "3f7ea8b64d",
+    "cropped": true
   }
 }
