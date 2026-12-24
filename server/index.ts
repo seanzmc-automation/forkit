@@ -15,6 +15,7 @@ import {
   websiteRedirect,
   type PublicOrigin,
 } from "./origin";
+import { countTap } from "./growth";
 import { registerRoutes } from "./routes";
 import { normalizeRoomCode } from "../shared/room-code";
 import * as fs from "fs";
@@ -265,14 +266,17 @@ function configureExpoAndLanding(
   // then, and in local development, this server shows them itself.
   if (websiteOrigin) {
     app.use((req: Request, res: Response, next: NextFunction) => {
-      const target = websiteRedirect(websiteOrigin, req.url);
+      // The browser result page's Get ForkIt button is the only same-origin /get
+      // without a label. Name it, so the website can count it.
+      const fromMatch = req.url === "/get" && req.header("sec-fetch-site") === "same-origin";
+      const target = websiteRedirect(websiteOrigin, fromMatch ? "/get?from=match" : req.url);
       if (target && (req.method === "GET" || req.method === "HEAD")) {
         return res.redirect(302, target);
       }
       next();
     });
   } else {
-    registerWebsite(app, publicOrigin);
+    registerWebsite(app, publicOrigin, "", countTap);
   }
 
   // Includes the example dish photos (assets/dishes). The app requests them

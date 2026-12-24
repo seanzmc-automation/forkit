@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-import { chmodSync, lstatSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, sep } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync } from "node:sqlite";
 import type { Dish } from "../lib/food-data";
+import { openPrivateDatabase } from "./private-db";
 import { MAX_RECIPE_BLOCKS, REPORT_REASONS } from "../shared/recipe-safety";
 
 export type RecipeReport = {
@@ -75,18 +74,8 @@ export function unsafeRecipe({ name, notes }: Dish): string | undefined {
 export class RecipeModeration {
   private readonly db: DatabaseSync;
   constructor(file: string) {
-    if (!isAbsolute(file)) throw new Error("Use an absolute private database path.");
-    const existing = lstatSync(file, { throwIfNoEntry: false });
-    if (existing && !existing.isFile()) throw new Error("Use a regular database file.");
-    const parent = realpathSync(dirname(file)) + sep;
-    if (parent.startsWith(realpathSync(".") + sep)) throw new Error("Keep the private database outside the app.");
-    if (process.env.RAILWAY_SERVICE_ID && (!process.env.RAILWAY_VOLUME_MOUNT_PATH ||
-        !parent.startsWith(realpathSync(process.env.RAILWAY_VOLUME_MOUNT_PATH) + sep)))
-      throw new Error("A private Railway volume is required.");
-    this.db = new DatabaseSync(file);
-    chmodSync(file, 0o600);
+    this.db = openPrivateDatabase(file);
     this.db.exec(`
-      PRAGMA busy_timeout=1000;
       PRAGMA secure_delete=ON;
       CREATE TABLE IF NOT EXISTS reports (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

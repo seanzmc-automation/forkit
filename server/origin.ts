@@ -184,6 +184,16 @@ export function websiteRedirect(websiteOrigin: string, url: string): string | nu
 }
 
 /**
+ * The label in a tagged link (`/get?from=instagram-bio`), or "untagged". Shared
+ * by the website, which reads it, and the app server, which counts it.
+ */
+export function linkTag(value: unknown): string {
+  if (typeof value !== "string") return "untagged";
+  const tag = value.slice(0, 80).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 30).replace(/-$/, "");
+  return tag || "untagged";
+}
+
+/**
  * Resolves the allowlist of browser origins permitted for CORS and WebSocket
  * connections from `publicOrigin` and `ALLOWED_ORIGINS`.
  */

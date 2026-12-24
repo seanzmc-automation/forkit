@@ -26,6 +26,16 @@ Set `RECIPE_MODERATION_DB` to the absolute path of a private SQLite file outside
 
 Set `RECIPE_REVIEW_PASSWORD_SHA256` to the value printed by `node scripts/review-password.mjs` to turn on the private `/review` page. Keep the password itself out of Railway and the repo. Unset or invalid leaves the page off (404). With it set, production and staging answer only on their own Railway hosts. See [setting the password](recipe-moderation.md#set-the-password).
 
+## Growth numbers
+
+The private `/growth` page shows anonymous daily totals: where rooms stop between opening and a match, and how many taps each tagged link gets ([server/growth.ts](../server/growth.ts), [server/growth-page.ts](../server/growth-page.ts)). It uses the [/review sign-in](recipe-moderation.md#set-the-password) and answers on the same Railway hosts only. Never add anything about a person to these counts. A room counts once per step, on the Eastern-time day it opened. Your own test rooms count too, so test on staging.
+
+- `GROWTH_DB` — app server; absolute path on the private volume, for example `/data/forkit-growth.sqlite`. Unset or unusable ⇒ no counting and no page. Rooms work either way. Finish the [store privacy answers](../store/review-and-privacy.md) first.
+- `GROWTH_KEY` — the same random value on the app server and `forkit-website`, at least 32 characters (`openssl rand -hex 32`). The website keeps no data, so it sends each `/get` tap to `POST /api/growth/tap` with this key. Unset on either ⇒ taps are not counted.
+- `APP_STORE_PROVIDER_TOKEN` — website, optional; the `pt=` number from a campaign link made in App Store Connect (Analytics → Acquisition → Campaigns). Adds the link's label as the campaign, so App Store Connect reports installs for it after five first-time downloads.
+
+Post `https://forkit.seanzmc.com/get?from=<label>` with a different label for each place. `invite` and `match` belong to ForkIt's own pages.
+
 ## Staging Railway service (`forkit-server-staging`)
 
 `forkit-server-staging` (`https://forkit-server-staging.up.railway.app`, `replicas: 1`) isolates `preview` builds from production rooms and quota. [app.config.js](../app.config.js) gives `preview` builds staging invite links only (both legacy `/join/` and fragment `/join` for iOS associated domain and Android App Links), never production ones (including `play.forkit.seanzmc.com`), so a production invite never opens a preview build that would look the room up on staging, and staging `/.well-known/apple-app-site-association` claims `/join` and `/join/*` for `preview` fragment testing. Set these variables in Railway on `forkit-server-staging`:

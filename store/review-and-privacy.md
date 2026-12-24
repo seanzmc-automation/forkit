@@ -24,6 +24,7 @@ Facts the answers below rest on. Verify them again before submitting.
 | Swipes | Personal Cook In votes stay on the device until an invite. Dine Out and shared Cook In votes go to server memory. Other members see only how many cards you have swiped. A final round shows them which cards someone liked, without names, so in a room of two they could work out the other person’s likes. Native also keeps the last room’s votes on the device for reconnects (excluded from Android backup and device transfer). | On the server for the session. The local record is replaced by the next room or removed when the app is deleted. |
 | Push token, if allowed | Server memory, then Expo push → APNs / FCM | Session only: deleted when your Leave group request reaches the server (`POST /api/sessions/leave` with the code in the request body, retried for up to 65 min until confirmed; legacy builds still retry `POST /api/sessions/:code/leave`); kept after a disconnect (away) until the session ends or is swept |
 | Room lifetime | Server memory | Closes when the last member leaves, on a server restart or after 1 h idle. A member who is away for 15 min is removed if someone else is in the room. Otherwise they keep their seat until the room closes, so an invitation still opens. |
+| Daily totals (`GROWTH_DB`, `server/growth.ts`): rooms opened, invitation viewed, joined, voted and matched by mode, friends joined by app or browser, and Get ForkIt link taps by label and device type | A number per day in the server's private database. No IP address, member ID, room code, vote, dish or location, and nothing new leaves the app | About 13 months (400 days) |
 | Client IP address (rate limits only: room creation, failed room lookups, failed recipe review sign-ins, Places searches, open WebSocket connections; `server/limits.ts`) | Server memory, never logged or written to disk; not used for location | While connected, and up to 11 min after the last room, search, or failed-lookup request (10-min window + 1-min sweep, `IP_RETENTION_MAX_MS`); gone on restart. No new store row assumed: re-check Play's Device or other IDs / security purpose wording when next editing Data safety |
 | Dine Out artwork and examples | The app bundles the illustrations and table settings. ForkIt’s server serves example photos and artwork for older builds. The app makes no Google Places photo or contributor image requests. | Bundled files stay on the device. The app can cache downloaded artwork and examples. |
 | Stock food photos (Cook In & sample Dine Out cards) | Device loads image URLs directly from Unsplash's CDN (`images.unsplash.com`), which receives the request and device IP | Governed by Unsplash's privacy policy; never logged by our server |
@@ -32,7 +33,7 @@ Facts the answers below rest on. Verify them again before submitting.
 | Update check & launch diagnostics: app version, platform, random install ID, failed update IDs & short launch-error message (`expo-updates`) | Expo's update service (EAS Update), automatically on launch | Held by Expo (raw logs with launch-error messages deleted after 3 days); never reaches our server |
 
 No accounts, no analytics or crash SDKs, no ads, no advertising ID, no
-background location. Only moderation uses a server database. All traffic is HTTPS / WSS.
+background location. The server database holds only recipe moderation and [daily totals](../docs/environment.md#growth-numbers). All traffic is HTTPS / WSS.
 
 ## App Review notes (App Store Connect → App Review Information)
 
@@ -91,6 +92,13 @@ Notes on the choices:
   Apple counts lat/lng with three or more decimals as precise. To claim
   Coarse Location instead, the app would have to round coordinates before
   sending them.
+- **Daily totals use the same events for a second purpose.** ForkIt sends nothing
+  new and keeps no per-person record, but counting joins, votes and matches to
+  learn what works is analytics. Before turning on `GROWTH_DB` in production,
+  add **Analytics** to `Product Interaction` in App Store Connect and to
+  `Other actions` in Play Console, then update both tables here. The label
+  can change without a new build. Add the purpose to `ios.privacyManifests` in
+  the next release that already changes the native fingerprint.
 - **Location is disclosed even though it never reaches a disk**: it is core
   to dine out, so it doesn't meet Apple's optional-disclosure criteria, and
   it goes on to Google.

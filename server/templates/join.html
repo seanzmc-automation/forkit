@@ -52,7 +52,7 @@
         <p class="hint">In the app, tap <b>Friends</b>, choose <b>Join with a code</b> and enter the code above.</p>
       </section>
       <noscript><p class="hint">Enable JavaScript to open this invite link.</p></noscript>
-      <nav><a href="/get">Get APP_NAME_PLACEHOLDER</a><a href="/iphone">iPhone guide</a><a href="/android">Android guide</a></nav>
+      <nav><a href="/get?from=invite">Get APP_NAME_PLACEHOLDER</a><a href="/iphone">iPhone guide</a><a href="/android">Android guide</a></nav>
     </main>
     <script>
       const INVITE_KEY = "forkit:invite";
@@ -125,7 +125,7 @@
         fetch("/api/sessions/lookup", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ code }),
+          body: JSON.stringify({ code, invite: true }),
           cache: "no-store",
         })
           .then(async response => {

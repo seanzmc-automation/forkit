@@ -4,6 +4,7 @@ import type { Deck, Dish, Meal, SampleReason, SessionMode } from "../lib/food-da
 import { pickUnusedAlias } from "../shared/aliases";
 import { MAX_MEMBER_TOKENS_PER_SESSION } from "./limits";
 import { encodeDeck } from "../shared/menu-deck";
+import { countRoom, type RoomStep } from "./growth";
 import { checkForMatch, finalRoundReady, matchReady } from "./matching";
 import type { RoundSearch } from "./places";
 import { sendMatchPush, type PushTarget } from "./push";
@@ -88,6 +89,8 @@ export interface Session {
   matchedRestaurant?: string;
   matchedDish?: Dish;
   createdAt: number;
+  // Steps already added to the anonymous daily totals (server/growth.ts).
+  counted?: Set<RoomStep>;
   // Last message or join from anyone, for the idle sweep.
   lastActive: number;
   // Expo push tokens by member id. Kept when a member disconnects (away),
@@ -284,6 +287,7 @@ export function broadcastSwipeCount(session: Session, member: SessionMember, dec
 }
 
 export function announceMatch(session: Session) {
+  countRoom(session, "matched");
   // No excludeId, so this already reaches the member who triggered it
   broadcastToSession(session, {
     type: "match",
@@ -307,6 +311,8 @@ export function announceMatch(session: Session) {
 // which dishes.
 export function settleVotes(session: Session) {
   if (session.status !== "swiping" || session.refreshing) return;
+  const voters = [...session.members.values()].filter((m) => Object.keys(m.swipes).length > 0);
+  if (voters.length > 1) countRoom(session, "voted");
   if (checkForMatch(session)) {
     announceMatch(session);
     return;

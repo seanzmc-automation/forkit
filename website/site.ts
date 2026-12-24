@@ -7,10 +7,10 @@ import * as fs from "fs";
 import * as path from "path";
 import { DISHES, RECIPES } from "../lib/food-data";
 import { ingredientText, RECIPE_DETAILS } from "../lib/recipes";
-import { escapeHtml, type PublicOrigin } from "../server/origin";
+import { escapeHtml, linkTag, type PublicOrigin } from "../server/origin";
 
 // Bump this when the privacy policy text changes.
-const PRIVACY_LAST_UPDATED = "22 December 2026";
+const PRIVACY_LAST_UPDATED = "23 December 2026";
 const PRIVACY_CONTACT_EMAIL =
   process.env.PRIVACY_CONTACT_EMAIL || "support.forkit@seanzmc.com";
 const APP_STORE_URL = process.env.APP_STORE_URL ||
@@ -31,6 +31,25 @@ export function getAppName(): string {
   }
 }
 
+// Apps that fetch a link to draw its preview. Nobody tapped it yet.
+const LINK_PREVIEW = /facebookexternalhit|facebot|(?:twitter|slack|discord|telegram|linkedin|pinterest|google|bing|apple)bot|WhatsApp\/|SkypeUriPreview|\bcurl\/|\bwget\//i;
+
+// Lets App Store Connect and Play Console report installs under the same label.
+// Apple shows a campaign after five first-time downloads.
+function withCampaign(store: string, tag: string): string {
+  const url = new URL(store);
+  if (url.hostname === "apps.apple.com") {
+    const provider = process.env.APP_STORE_PROVIDER_TOKEN?.trim() ?? "";
+    if (!/^\d+$/.test(provider)) return store;
+    url.searchParams.set("pt", provider);
+    url.searchParams.set("ct", tag);
+    url.searchParams.set("mt", "8");
+  } else if (url.hostname === "play.google.com") {
+    url.searchParams.set("referrer", `utm_source=${tag}`);
+  } else return store;
+  return url.href;
+}
+
 function storeButtons(): string {
   const apple = `<a class="store-badge" href="${escapeHtml(APP_STORE_URL)}"><img src="/home-media/app-store-badge.svg" width="144" height="48" alt="Download on the App Store"></a>`;
   const android = PLAY_STORE_URL
@@ -40,7 +59,8 @@ function storeButtons(): string {
 }
 
 // A website served by a room server (staging or local) keeps invitations on that host.
-export function registerWebsite(app: express.Application, publicOrigin: PublicOrigin, roomOrigin = "") {
+export function registerWebsite(app: express.Application, publicOrigin: PublicOrigin, roomOrigin = "",
+  onTap?: (tag: string, device: "iphone" | "android" | "other") => void) {
   const appName = getAppName();
 
   app.use(
@@ -86,14 +106,18 @@ export function registerWebsite(app: express.Application, publicOrigin: PublicOr
 
   // One link for social bios and ads: iPhones and iPads go to the App Store,
   // Android phones to Google Play (or the closed-test signup until the Play
-  // listing is public), and everything else to the home page with both.
+  // listing is public), and everything else to the home page with both. Add
+  // ?from=label to tell links apart on the private /growth page.
   app.get(["/get", "/download"], (req: Request, res: Response) => {
     const ua = req.header("user-agent") || "";
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Vary", "User-Agent");
-    if (/iPhone|iPad|iPod/i.test(ua)) return res.redirect(302, APP_STORE_URL);
-    if (/Android/i.test(ua)) {
-      return res.redirect(302, PLAY_STORE_URL || ANDROID_SIGNUP_URL);
+    const device = /iPhone|iPad|iPod/i.test(ua) ? "iphone" : /Android/i.test(ua) ? "android" : "other";
+    const tag = linkTag(req.query.from);
+    if (req.method === "GET" && !LINK_PREVIEW.test(ua)) onTap?.(tag, device);
+    if (device === "iphone") return res.redirect(302, withCampaign(APP_STORE_URL, tag));
+    if (device === "android") {
+      return res.redirect(302, withCampaign(PLAY_STORE_URL || ANDROID_SIGNUP_URL, tag));
     }
     res.redirect(302, "/");
   });

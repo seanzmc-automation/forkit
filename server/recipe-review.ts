@@ -23,6 +23,7 @@ h3{font-size:18px;line-height:1.3;margin:8px 0}
 h4{font-size:15px;margin:16px 0 4px}
 p,ul,ol{margin:0 0 12px}
 ul,ol{padding-left:24px}
+a{color:#ff895f}
 h3,li{overflow-wrap:anywhere;white-space:pre-wrap}
 .muted{color:#c9c4c0;font-size:14px}
 .status{margin:16px 0;padding:12px 16px;border-radius:12px;background:#252525}
@@ -39,7 +40,7 @@ details p{margin:12px 0 0}
 :focus-visible{outline:3px solid #ff895f;outline-offset:2px}
 `;
 
-const HEADERS = {
+export const REVIEW_HEADERS = {
   "Cache-Control": "no-store",
   "Content-Security-Policy":
     `default-src 'none'; style-src 'sha256-${createHash("sha256").update(STYLE).digest("base64")}'; ` +
@@ -93,12 +94,13 @@ ${button("dismiss", id, "Dismiss report")}
 ${button("ban", id, "Suspend author", "danger")}</details></article>`;
 }
 
-function queuePage(store: RecipeModeration, done: unknown) {
+function queuePage(store: RecipeModeration, done: unknown, growthLink: boolean) {
   const reports = store.reports();
   const bans = store.bans();
   const message = typeof done === "string" && Object.hasOwn(DONE, done) ? DONE[done] : "";
   return page("Reported recipes", `<header><h1>Reported recipes</h1>
 <form method="post" action="/review"><button name="action" value="sign-out">Sign out</button></form></header>
+${growthLink ? `<p><a href="/growth">See growth numbers</a></p>` : ""}
 ${message && `<p class="status" role="status">${message}</p>`}
 <h2>Waiting for review (${reports.length})</h2>
 ${reports.length
@@ -110,11 +112,18 @@ ${bans.length
     : `<p class="muted">Nobody is suspended.</p>`}`);
 }
 
+/** The signed-in checks, for other private pages that share this sign-in. */
+export type Owner = {
+  isSignedIn: (req: Request) => boolean;
+  reviewHostOnly: (req: Request, res: Response, next: NextFunction) => void;
+};
+
 export function registerRecipeReview(
   app: Express,
   store: RecipeModeration | undefined,
   env: Record<string, string | undefined>,
-) {
+  growthLink = false,
+): Owner | undefined {
   const configured = env.RECIPE_REVIEW_PASSWORD_SHA256?.trim();
   if (!configured) return;
   if (!/^[0-9a-f]{64}$/.test(configured)) {
@@ -141,12 +150,12 @@ export function registerRecipeReview(
     isReviewHost(req.header("host"), env) ? next() : next("route");
 
   app.get("/review", reviewHostOnly, (req: Request, res: Response) => {
-    res.set(HEADERS);
-    res.type("html").send(isSignedIn(req) ? queuePage(store, req.query.done) : signInPage());
+    res.set(REVIEW_HEADERS);
+    res.type("html").send(isSignedIn(req) ? queuePage(store, req.query.done, growthLink) : signInPage());
   });
 
   app.post("/review", reviewHostOnly, (req: Request, res: Response) => {
-    res.set(HEADERS);
+    res.set(REVIEW_HEADERS);
     // Only this page's own forms may act. Other ForkIt subdomains count as
     // same-site, which SameSite cookies alone would let through.
     if (req.header("sec-fetch-site") !== "same-origin") {
@@ -186,4 +195,6 @@ export function registerRecipeReview(
     if (action === "unban") return res.redirect(303, `/review?done=${store.unban(id) ? "unbanned" : "gone"}`);
     return res.sendStatus(400);
   });
+
+  return { isSignedIn, reviewHostOnly };
 }

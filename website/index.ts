@@ -41,7 +41,17 @@ app.get("/join/:code", (req, res) => {
 });
 
 // Send typed codes straight to the room server, bypassing the website's access logs.
-registerWebsite(app, publicOrigin, roomOrigin);
+// The website keeps nothing, so it hands each /get tap to the app server to
+// count. It sends a label and a device type, and never waits for the answer.
+const growthKey = process.env.GROWTH_KEY;
+registerWebsite(app, publicOrigin, roomOrigin, growthKey ? (tag, device) => {
+  fetch(`${roomOrigin}/api/growth/tap`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Growth-Key": growthKey },
+    body: JSON.stringify({ tag, device }),
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => console.error("A link tap was not counted."));
+} : undefined);
 
 // The pages use a few of the app's own icons and sounds.
 app.use("/assets", express.static(path.resolve(process.cwd(), "assets"), { maxAge: "7d" }));
