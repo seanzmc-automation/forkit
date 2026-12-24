@@ -107,6 +107,7 @@ export function SwipeSheet({
 export function SheetButton({
   ref,
   label,
+  detail,
   onPress,
   primary,
   disabled,
@@ -114,6 +115,8 @@ export function SheetButton({
 }: {
   ref?: React.Ref<React.ComponentRef<typeof View>>;
   label: string;
+  // What the choice does, inside the button so it can't be missed.
+  detail?: string;
   onPress: () => void;
   primary?: boolean;
   disabled?: boolean;
@@ -130,6 +133,7 @@ export function SheetButton({
       style={({ pressed }) => [s.button, tablet && s.tabletButton, primary && s.primary, (pressed || disabled) && s.dim]}
     >
       <Text style={[s.buttonText, primary && s.primaryText]}>{label}</Text>
+      {!!detail && <Text style={[s.buttonDetail, primary && s.primaryText]}>{detail}</Text>}
     </Button>
   );
 }
@@ -175,6 +179,7 @@ const s = StyleSheet.create({
   },
   primary: { backgroundColor: Colors.accent },
   buttonText: { color: Colors.text, fontFamily: "Poppins_600SemiBold", fontSize: 15, textAlign: "center" },
+  buttonDetail: { color: Colors.textSecondary, fontFamily: "Poppins_500Medium", fontSize: 13, lineHeight: 18, textAlign: "center" },
   primaryText: { color: Colors.onAccent },
   dim: { opacity: 0.55 },
 });

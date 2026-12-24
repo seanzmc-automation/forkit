@@ -29,11 +29,14 @@ export interface GroundedSource {
 
 export interface PhotoCredit {
   author: string;
+  // Where the photo came from (e.g. "Wikimedia Commons", "Unsplash", "Pexels").
+  // Defaults to "Wikimedia Commons" when omitted for existing cards.
+  source?: string;
   cropped?: boolean;
   license: string;
   licenseUrl?: string;
-  // The photo's page on Wikimedia Commons.
-  pageUrl: string;
+  // The photo's source page when one exists.
+  pageUrl?: string;
 }
 
 export interface PlacePhotoAuthor {
@@ -333,6 +336,8 @@ export const DISHES: Dish[] = [
   },
 ];
 
+// Only ever add to the end: apps tell the server how many of these they have
+// (server/recipe-text.ts), so moving or removing one breaks installed apps.
 export const RECIPES: Dish[] = [
   {
     id: "r1",
@@ -600,6 +605,385 @@ export const RECIPES: Dish[] = [
     difficulty: "Easy",
     mode: "cook-in",
   },
+  {
+    id: "r21",
+    name: "Greek Pork Souvlaki",
+    restaurant: "Home Kitchen",
+    cuisine: "Greek",
+    description: "Lemon-oregano marinated pork skewers seared in a skillet, broiler or on the grill",
+    image: "/assets/dishes/souvlaki-platter.jpg?v=c226ab4090",
+    photoCredit: {
+      author: "EntaXoyas",
+      license: "CC BY-SA 3.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:%CE%95%CE%BB%CE%BB%CE%B7%CE%BD%CE%B9%CE%BA%CF%8C_%CE%A3%CE%BF%CF%85%CE%B2%CE%BB%CE%AC%CE%BA%CE%B9_-_panoramio.jpg",
+    },
+    price: "$8",
+    cookTime: "40 min",
+    servings: "4",
+    difficulty: "Easy",
+    mode: "cook-in",
+  },
+  {
+    id: "r22",
+    name: "Greek Moussaka",
+    restaurant: "Home Kitchen",
+    cuisine: "Greek",
+    description: "Layered roasted eggplant, potatoes, spiced beef or lamb sauce and golden béchamel",
+    image: "/assets/dishes/moussaka.jpg?v=1932d63f9b",
+    photoCredit: {
+      author: "Robert Kindermann aka RobertK",
+      license: "CC BY-SA 2.5",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/2.5",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:MussakasMeMelitsanesKePatates01.JPG",
+    },
+    price: "$9",
+    cookTime: "95 min",
+    servings: "6",
+    difficulty: "Medium",
+    mode: "cook-in",
+  },
+  {
+    id: "r23",
+    name: "Turkish Lahmacun",
+    restaurant: "Home Kitchen",
+    cuisine: "Turkish",
+    description: "Crisp spiced beef flatbreads baked hot and topped with parsley, tomato, onion and lemon",
+    image: "/assets/dishes/lahmacun.jpg?v=5732961537",
+    photoCredit: {
+      author: "Rainer Zenz",
+      license: "CC BY-SA 3.0",
+      licenseUrl: "http://creativecommons.org/licenses/by-sa/3.0/",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Lahmacun.jpg",
+    },
+    price: "$6",
+    cookTime: "40 min",
+    servings: "4",
+    difficulty: "Medium",
+    mode: "cook-in",
+  },
+  {
+    id: "r24",
+    name: "Palak Paneer",
+    restaurant: "Home Kitchen",
+    cuisine: "Indian",
+    description: "Golden paneer cubes simmered in spiced creamed spinach with pea basmati rice",
+    image: "/assets/dishes/palak-paneer.jpg?v=09a40ac460",
+    photoCredit: {
+      author: "Lopanayak",
+      license: "CC BY-SA 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Palakpaneer_Rayagada_Odisha_0009.jpg",
+    },
+    price: "$7",
+    cookTime: "35 min",
+    servings: "4",
+    difficulty: "Easy",
+    mode: "cook-in",
+  },
+  {
+    id: "r25",
+    name: "Lamb Biryani",
+    restaurant: "Home Kitchen",
+    cuisine: "Indian",
+    description: "One-pot fragrant basmati rice layered with tender spiced lamb, crispy onion and yogurt",
+    image: "/assets/dishes/lamb-biryani.jpg?v=e0ee09f3a2",
+    photoCredit: {
+      author: "Alpha",
+      license: "CC BY-SA 2.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/2.0",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Lamb_Biryani_-_Biryani_House_AUD8.50_(3643374430).jpg",
+    },
+    price: "$11",
+    cookTime: "90 min",
+    servings: "4",
+    difficulty: "Medium",
+    mode: "cook-in",
+  },
+  {
+    id: "r26",
+    name: "Mapo Tofu",
+    restaurant: "Home Kitchen",
+    cuisine: "Chinese",
+    description: "Silky tofu in savory chili-bean sauce with garlic, ginger, pork or mushrooms and rice",
+    image: "/assets/dishes/mapo-tofu.jpg?v=1830f36d36",
+    photoCredit: {
+      author: "ZhengZhou",
+      license: "CC BY-SA 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Chen_Mapo_Tofu.jpg",
+    },
+    price: "$6",
+    cookTime: "25 min",
+    servings: "4",
+    difficulty: "Easy",
+    mode: "cook-in",
+  },
+  {
+    id: "r27",
+    name: "Kung Pao Chicken",
+    restaurant: "Home Kitchen",
+    cuisine: "Chinese",
+    description: "Velvety chicken stir-fried with toasted peanuts, dried chilies, scallions and tangy glaze",
+    image: "/assets/dishes/kung-pao-chicken.jpg?v=bacfbb61b1",
+    photoCredit: {
+      author: "Steven G. Johnson",
+      license: "CC BY-SA 3.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Kung-pao-shanghai.jpg",
+    },
+    price: "$8",
+    cookTime: "30 min",
+    servings: "4",
+    difficulty: "Easy",
+    mode: "cook-in",
+  },
+  {
+    id: "r28",
+    name: "Dan Dan Noodles",
+    restaurant: "Home Kitchen",
+    cuisine: "Chinese",
+    description: "Springy noodles in savory chili-sesame broth topped with crispy spiced pork and scallions",
+    image: "/assets/dishes/dan-dan-noodles.jpg?v=560b322cdb",
+    photoCredit: {
+      author: "Steven G. Johnson",
+      license: "CC BY-SA 3.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Dan-dan_noodles,_Shanghai.jpg",
+    },
+    price: "$7",
+    cookTime: "25 min",
+    servings: "4",
+    difficulty: "Easy",
+    mode: "cook-in",
+  },
+  {
+    id: "r29",
+    name: "Tom Yum Shrimp Soup",
+    restaurant: "Home Kitchen",
+    cuisine: "Thai",
+    description: "Hot-and-sour broth with shrimp, mushrooms, lemongrass, chili paste, lime and fresh herbs",
+    image: "/assets/dishes/tom-yum-soup.jpg?v=e45bb1d3a2",
+    photoCredit: {
+      author: "Takeaway",
+      license: "CC BY-SA 3.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Tom_yam_kung_maenam.jpg",
+    },
+    price: "$9",
+    cookTime: "30 min",
+    servings: "4",
+    difficulty: "Easy",
+    mode: "cook-in",
+  },
+  {
+    id: "r30",
+    name: "Thai Massaman Curry",
+    restaurant: "Home Kitchen",
+    cuisine: "Thai",
+    description: "Mild coconut-peanut curry simmered with chicken thighs, tender potatoes and jasmine rice",
+    image: "/assets/dishes/massaman-curry.jpg?v=b583779845",
+    photoCredit: {
+      author: "Takeaway",
+      license: "CC BY-SA 3.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Kaeng_matsaman_kai.JPG",
+    },
+    price: "$8",
+    cookTime: "50 min",
+    servings: "4",
+    difficulty: "Easy",
+    mode: "cook-in",
+  },
+  {
+    id: "r31",
+    name: "Chicken Katsu Curry",
+    restaurant: "Home Kitchen",
+    cuisine: "Japanese",
+    description: "Crispy panko chicken over rice with rich Japanese curry, shredded carrot and spinach",
+    image: "/assets/dishes/chicken-katsu-curry.jpg?v=184e23b99d",
+    photoCredit: {
+      author: "Andy Li",
+      license: "CC0",
+      licenseUrl: "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Pumpkin_Katsu_Curry_and_Chicken_Katsu_Curry_-_Sunoso.jpg",
+    },
+    price: "$9",
+    cookTime: "45 min",
+    servings: "4",
+    difficulty: "Medium",
+    mode: "cook-in",
+  },
+  {
+    id: "r32",
+    name: "Kimchi Jjigae",
+    restaurant: "Home Kitchen",
+    cuisine: "Korean",
+    description: "Bubbling one-pot kimchi, pork and tofu stew served with hot steamed rice",
+    image: "/assets/dishes/kimchi-jjigae.jpg?v=50e04deea4",
+    photoCredit: {
+      author: "avlxyz",
+      license: "CC BY-SA 2.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/2.0",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Korean.cuisine-Kimchi_jjigae-01.jpg",
+    },
+    price: "$7",
+    cookTime: "35 min",
+    servings: "4",
+    difficulty: "Easy",
+    mode: "cook-in",
+  },
+  {
+    id: "r33",
+    name: "Tteokbokki",
+    restaurant: "Home Kitchen",
+    cuisine: "Korean",
+    description: "Chewy rice cakes glazed in spicy-sweet gochujang sauce with onions and sesame seeds",
+    image: "/assets/dishes/tteokbokki.jpg?v=fa1a7cc074",
+    photoCredit: {
+      author: "Fumikas Sagisavas",
+      license: "CC0",
+      licenseUrl: "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Korean_rice_cake_(tteokbokki).jpg",
+    },
+    price: "$5",
+    cookTime: "25 min",
+    servings: "3",
+    difficulty: "Easy",
+    mode: "cook-in",
+  },
+  {
+    id: "r34",
+    name: "Grilled Pork Bánh Mì",
+    restaurant: "Home Kitchen",
+    cuisine: "Vietnamese",
+    description: "Caramelized pork, quick-pickled carrots, cucumber, cilantro and spicy mayo on baguette",
+    image: "/assets/dishes/banh-mi.jpg?v=34ed7272bf",
+    photoCredit: {
+      author: "Nsaum75 at English Wikipedia",
+      license: "CC BY-SA 3.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/3.0",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:B%C3%A1nh_m%C3%AC_th%E1%BB%8Bt_n%C6%B0%E1%BB%9Bng.png",
+    },
+    price: "$8",
+    cookTime: "40 min",
+    servings: "4",
+    difficulty: "Medium",
+    mode: "cook-in",
+  },
+  {
+    id: "r35",
+    name: "Weeknight Coq au Vin",
+    restaurant: "Home Kitchen",
+    cuisine: "French",
+    description: "Chicken thighs braised in red wine with mushrooms, pearl onions, garlic and rosemary",
+    image: "/assets/dishes/coq-au-vin.jpg?v=fcd96a94f5",
+    photoCredit: {
+      author: "Beck",
+      license: "CC BY 2.0",
+      licenseUrl: "https://creativecommons.org/licenses/by/2.0",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Gourmet_coq_au_vin.jpg",
+    },
+    price: "$11",
+    cookTime: "70 min",
+    servings: "4",
+    difficulty: "Medium",
+    mode: "cook-in",
+  },
+  {
+    id: "r36",
+    name: "French Onion Soup",
+    restaurant: "Home Kitchen",
+    cuisine: "French",
+    description: "Sweet caramelized onions in rich broth topped with toasted baguette and broiled Gruyère",
+    image: "/assets/dishes/french-onion-soup.jpg?v=2c94a37bdd",
+    photoCredit: {
+      author: "Daderot",
+      license: "CC0",
+      licenseUrl: "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:French_onion_soup_-_Boston,_MA.jpg",
+    },
+    price: "$7",
+    cookTime: "65 min",
+    servings: "4",
+    difficulty: "Medium",
+    mode: "cook-in",
+  },
+  {
+    id: "r37",
+    name: "Roasted Red Pepper Quiche",
+    restaurant: "Home Kitchen",
+    cuisine: "French",
+    description: "Flaky store-bought crust baked with roasted red peppers, fresh herbs, cheese and custard",
+    image: "/assets/dishes/quiche-lorraine.jpg?v=7fc600a725",
+    photoCredit: {
+      author: "Ghouston",
+      license: "CC0",
+      licenseUrl: "http://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Quiche.jpg",
+    },
+    price: "$6",
+    cookTime: "70 min",
+    servings: "6",
+    difficulty: "Easy",
+    mode: "cook-in",
+  },
+  {
+    id: "r38",
+    name: "Red Chile Cheese Enchiladas",
+    restaurant: "Home Kitchen",
+    cuisine: "Mexican",
+    description: "Corn tortillas rolled with spiced chicken and cheese, baked in red chile sauce",
+    image: "/assets/dishes/enchiladas-suizas.jpg?v=b5543e8510",
+    photoCredit: {
+      author: "Jon Sullivan",
+      license: "Public domain",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Enchilada_Rice_Beans.jpg",
+    },
+    price: "$7",
+    cookTime: "45 min",
+    servings: "4",
+    difficulty: "Easy",
+    mode: "cook-in",
+  },
+  {
+    id: "r39",
+    name: "Skillet Mac and Cheese",
+    restaurant: "Home Kitchen",
+    cuisine: "American",
+    description: "Extra-creamy sharp cheddar macaroni finished with toasted panko crumbs and scallions",
+    image: "/assets/dishes/mac-and-cheese.jpg?v=11c1fe35ba",
+    photoCredit: {
+      author: "Texasfoodgawker",
+      license: "CC BY-SA 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:Original_Mac_n_Cheese_.jpg",
+    },
+    price: "$6",
+    cookTime: "30 min",
+    servings: "4",
+    difficulty: "Easy",
+    mode: "cook-in",
+  },
+  {
+    id: "r40",
+    name: "Maryland Crab Cakes",
+    restaurant: "Home Kitchen",
+    cuisine: "Seafood",
+    description: "Golden lump crab cakes with Old Bay and lemon, pan-seared or broiled on toasted buns",
+    image: "/assets/dishes/crab-cakes.jpg?v=d62fb00c1d",
+    photoCredit: {
+      author: "Kathleen Conklin",
+      license: "CC BY 2.0",
+      licenseUrl: "https://creativecommons.org/licenses/by/2.0",
+      pageUrl: "https://commons.wikimedia.org/wiki/File:A_Delicious_Crabcake_at_the_Middleton_Tavern.jpg",
+    },
+    price: "$14",
+    cookTime: "30 min",
+    servings: "4",
+    difficulty: "Easy",
+    mode: "cook-in",
+  },
 ];
 
 // The made-up restaurants for a sample room: breakfast dishes in breakfast
@@ -610,6 +994,9 @@ export function shuffleDishes(meal: Meal): Dish[] {
   );
 }
 
+// Maximum number of built-in recipes dealt in a single Cook In session.
+export const COOK_IN_DECK_SIZE = 20;
+
 export function shuffleRecipes(recipes: readonly Dish[] = RECIPES): Dish[] {
   const deck = [...recipes];
   for (let i = deck.length - 1; i > 0; i--) {
@@ -617,4 +1004,12 @@ export function shuffleRecipes(recipes: readonly Dish[] = RECIPES): Dish[] {
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
   return deck;
+}
+
+/** Draw up to `size` random recipes from `recipes` without duplicates. */
+export function drawRecipeDeck(
+  recipes: readonly Dish[] = RECIPES,
+  size = COOK_IN_DECK_SIZE
+): Dish[] {
+  return shuffleRecipes(recipes).slice(0, Math.max(0, size));
 }

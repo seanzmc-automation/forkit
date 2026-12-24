@@ -19,7 +19,8 @@ export async function shareSessionCode(code: string, inviteOrigin?: string): Pro
     } else {
       await Share.share({
         title: "Swipe with me on ForkIt",
-        message: `Swipe with me on ForkIt! ${url}\n\nOr open Friends, tap Join with a code, and enter ${code.toUpperCase()}.`,
+        // Keep the link last. Messages shows its picture only when no text follows it.
+        message: `Swipe with me on ForkIt! In the app, tap Friends, then Join with a code: ${code.toUpperCase()}\n${url}`,
       });
     }
     return "";

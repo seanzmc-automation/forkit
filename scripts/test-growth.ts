@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { after, before, describe, it, mock } from "node:test";
 import express from "express";
 import WebSocket from "ws";
-import { countRoom, countTap, daysBefore, Growth, GROWTH_KEEP_DAYS, growthDay, MAX_TAGS_PER_DAY, openGrowth, type Count } from "../server/growth";
+import { countFriend, countRoom, countTap, daysBefore, Growth, GROWTH_KEEP_DAYS, growthDay, MAX_TAGS_PER_DAY, openGrowth, purgeGrowth, type Count } from "../server/growth";
 import { biggestLeak, ENOUGH_ROOMS, growthPage } from "../server/growth-page";
 import { failedLookupLimiter, reviewSignInLimiter, sessionCreateLimiter } from "../server/limits";
 import { linkTag } from "../server/origin";
@@ -157,6 +157,41 @@ describe("growth numbers", () => {
     assert.doesNotMatch(html, /<script| style="/);
     const hostile = await (await fetch(`${base}/growth?days=x&mode=__proto__&make=%22%3E%3Cscript%3E`, { headers })).text();
     assert.doesNotMatch(hostile, /<script/);
+  });
+
+  it("counts a friend on the day their room opened", () => {
+    const own = openGrowth({ GROWTH_DB: join(dir, "cohort.sqlite") })!;
+    try {
+      // Opened two days ago, joined today.
+      const room = { mode: "cook-in" as const, createdAt: Date.now() - 2 * 86_400_000 };
+      countRoom(room, "joined");
+      countFriend(room, true);
+      const days = own.since("2000-01-01").map(({ day, event }) => [event, day]);
+      assert.deepEqual(days, [["friend", growthDay(room.createdAt)], ["joined", growthDay(room.createdAt)]]);
+    } finally {
+      own.close();
+      openGrowth({ GROWTH_DB: file });
+    }
+  });
+
+  it("deletes expired days with no new activity, on open and on the timer", () => {
+    const quietFile = join(dir, "quiet.sqlite");
+    const expired = Date.now() - (GROWTH_KEEP_DAYS + 5) * 86_400_000;
+    const first = new Growth(quietFile);
+    first.add("opened", "cook-in", expired);
+    assert.equal(first.since("2000-01-01").length, 1);
+    first.close();
+    const own = openGrowth({ GROWTH_DB: quietFile })!;
+    try {
+      assert.equal(own.since("2000-01-01").length, 0);
+      own.add("opened", "cook-in", expired);
+      own.add("opened", "cook-in");
+      purgeGrowth();
+      assert.deepEqual(own.since("2000-01-01").map((r) => r.day), [growthDay()]);
+    } finally {
+      own.close();
+      openGrowth({ GROWTH_DB: file });
+    }
   });
 
   it("expires old days and limits new labels", () => {

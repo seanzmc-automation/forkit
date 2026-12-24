@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
@@ -29,6 +29,8 @@ import {
   SlidingWindowLimiter,
   tryAcquirePlacesSlot,
 } from "../server/limits";
+import chainPhotos from "../server/chain-photos.json";
+import { curatedChainDishes, curatedChainKeys } from "../server/curated-chains";
 import { describeRequestError } from "../server/error-log";
 import { blockKey, blocksPublisher, publisherKey, RecipeModeration, REPORT_TTL, unsafeRecipe } from "../server/recipe-moderation";
 import { extractGroundedSources, menuGroundingEnabled } from "../server/menu-grounding";
@@ -50,9 +52,10 @@ import {
   websiteRedirect,
 } from "../server/origin";
 import { attachWebSocket } from "../server/ws";
-import { sanitizePlaceAttributions, suggestedDishesFor } from "../server/places";
-import { CUISINE_DISHES } from "../server/cuisine-dishes";
-import type { Dish } from "../lib/food-data";
+import { dealNextRound, dealSuggestions, sanitizePlaceAttributions, suggestedDishesFor } from "../server/places";
+import { alsoServes, CUISINE_DISHES } from "../server/cuisine-dishes";
+import { examplePhotoFor } from "../server/dish-photos";
+import { COOK_IN_DECK_SIZE, RECIPES, type Dish } from "../lib/food-data";
 import { cardCount, dealDeck } from "../server/matching";
 import { safeGoogleMapsUrl, safeHttpsUrl, safeTelUrl, safeWebUrl } from "../shared/safe-url";
 import {
@@ -613,6 +616,7 @@ describe("room codes, failed lookup budget, summary, and member tokens (#17, #22
       name: "Crispy Taco",
       ws: { readyState: 1, send() {} } as unknown as SessionMember["ws"],
       supportsSwipeCounts: true,
+      recipesKnown: 20,
       swipes: {},
     });
     session.pushTokens.set("away-expired", {
@@ -647,7 +651,7 @@ describe("rooms nobody is using right now", () => {
     for (const id of ids) {
       session.members.set(id, {
         id, name: id, ws: { readyState: 3, send() {} } as unknown as SessionMember["ws"],
-        supportsSwipeCounts: true, supportsGathering: true, swipes: { r1: "like" },
+        supportsSwipeCounts: true, supportsGathering: true, recipesKnown: 20, swipes: { r1: "like" },
       });
     }
     sessions.set(code, session);
@@ -946,19 +950,20 @@ describe("Dine Out discovery and artwork", () => {
     const out = runFixture(`
       const { fetchNearbyRestaurants } = await import("./server/places.ts");
       globalThis.fetch = async () => Response.json({ places: [
-        // Each gets three suggestions. Two French places cover all four dishes.
-        { id: "bistro", displayName: { text: "Local Bistro" }, types: ["french_restaurant"] },
-        { id: "cafe", displayName: { text: "Village Cafe" }, types: ["french_restaurant"] },
-        { id: "greens", displayName: { text: "Local Greens" }, types: ["vegan_restaurant"] },
+        // Each gets three suggestions, so these cover every French and vegan dish.
+        ...["french", "vegan"].flatMap((type) => Array.from({ length: 4 }, (_, i) => (
+          { id: type + i, displayName: { text: type + " place " + i }, types: [type + "_restaurant"] }))),
       ] });
       const room = await fetchNearbyRestaurants(28, -82, 3000, "dinner", { day: 5, minutes: 1080 });
       process.stdout.write(JSON.stringify(room.dishes));
     `);
     const dishes = JSON.parse(out) as Dish[];
     for (const name of ["Steak Frites", "Impossible Burger"]) {
-      const credit = dishes.find(dish => dish.name === name)?.photoCredit;
+      // A crowded cuisine can also repeat a dish, without its photo.
+      const credit = dishes.find(dish => dish.name === name && dish.photoCredit)?.photoCredit;
       assert.equal(credit?.author, "Sarah Stierch");
       assert.equal(credit?.license, "CC BY 4.0");
+      assert.ok(credit?.pageUrl);
       assert.match(credit.pageUrl, /Stierch/);
     }
   });
@@ -1118,11 +1123,15 @@ describe("Dine Out discovery and artwork", () => {
     assert.equal(sample, undefined);
     assert.deepEqual(new Set(dishes.map((d) => d.placeId)), new Set(["brandon", "italian"]));
     assert.ok(dishes.every((d) => d.image && !d.photoAuthors && !d.placePhotoCredit));
-    const whopper = dishes.find((d) => d.name === "Whopper");
-    assert.equal(whopper?.image, "/assets/dishes/menu/bk-whopper.webp");
+    const whopper = dishes.find((d) => d.name === "Whopper with Cheese");
+    assert.match(whopper?.image ?? "", /^\/assets\/dishes\/approved\/burger-king-whopper-with-cheese-[0-9a-f]{10}\.jpg$/);
+    assert.ok(whopper?.photoCredit?.author && whopper.menuSource === "curated" && !whopper.suggested);
     assert.deepEqual(whopper?.placeAttributions, [{ provider: "Example provider" }]);
-    assert.equal(dishes.find((d) => d.name === "Original Chicken Sandwich")?.image,
-      "/assets/dishes/menu/bk-original-chicken.webp");
+    // The one item without a photo keeps its labelled illustration.
+    const drawn = dishes.filter((d) => d.placeId === "brandon" && !d.photoCredit);
+    assert.equal(drawn.length, 1);
+    assert.match(drawn[0].image, /^\/assets\/dishes\/menu\/bk-(bacon-king|big-fish)\.webp$/);
+    assert.match(drawn[0].description, /AI illustration/);
     for (const d of dishes.filter((dish) => dish.placeId === "italian")) {
       assert.ok(d.suggested && d.photoCredit && d.image.includes(".jpg?v="));
     }
@@ -1150,6 +1159,119 @@ describe("Dine Out discovery and artwork", () => {
       process.stdout.write(JSON.stringify(outcomes));
     `);
     assert.deepEqual(JSON.parse(out), ["no-restaurants", "closed", "no-menu", ["east@East Road"]]);
+  });
+
+  it("asks for places that serve breakfast in a breakfast room only", () => {
+    const out = runFixture(`
+      const { fetchNearbyRestaurants } = await import("./server/places.ts");
+      const calls = [];
+      globalThis.fetch = async (_, options) => { calls.push(JSON.parse(options.body)); return Response.json({ places: [] }); };
+      for (const meal of ["breakfast", "lunch", "dinner"]) await fetchNearbyRestaurants(28, -82, 3000, meal, null);
+      process.stdout.write(JSON.stringify(calls));
+    `);
+    // A short breakfast page still looks for fast food, which it leaves out.
+    const [breakfast, fastFood, ...rest] = JSON.parse(out);
+    assert.deepEqual(fastFood.includedTypes, ["fast_food_restaurant"]);
+    assert.equal(rest.length, 2);
+    assert.deepEqual(breakfast.includedTypes, ["breakfast_restaurant", "brunch_restaurant", "cafe", "coffee_shop", "bakery"]);
+    assert.deepEqual(breakfast.includedPrimaryTypes, ["restaurant", "cafe", "coffee_shop", "bakery"]);
+    for (const call of rest) {
+      assert.equal(call.includedTypes, undefined);
+      assert.deepEqual(call.includedPrimaryTypes, ["restaurant"]);
+    }
+  });
+
+  it("never shrinks a room to the few places its last search found", () => {
+    const out = runFixture(`
+      const { dealNextRound } = await import("./server/places.ts");
+      const { rememberPlaces } = await import("./server/sessions.ts");
+      const { cardCount } = await import("./server/matching.ts");
+      const grill = (id) => ({ id, displayName: { text: "Grill " + id }, types: ["american_restaurant"] });
+      const pages = { 16000: ["new"], 32000: [], 50000: [] };
+      let calls = 0, fail = false;
+      globalThis.fetch = async (_, options) => {
+        calls++;
+        if (fail) return new Response("", { status: 503 });
+        const { radius } = JSON.parse(options.body).locationRestriction.circle;
+        return Response.json({ places: (radius === 8000 ? firstPage : pages[radius]).map(grill) });
+      };
+      const firstPage = Array.from({ length: 12 }, (_, i) => "a" + i);
+      const { fetchNearbyRestaurants } = await import("./server/places.ts");
+      const rounds = [];
+      for (const deck of ["places", "dishes"]) {
+        const search = { lat: 28, lng: -82, radius: 8000, meal: "dinner", when: null };
+        const { dishes } = await fetchNearbyRestaurants(28, -82, 8000, "dinner", null, undefined, deck);
+        const room = { mode: "dine-out", deck, round: 1, dishes, search, seenPlaces: new Set() };
+        rememberPlaces(room);
+        const next = async () => {
+          const before = calls;
+          const { dishes, repeat } = await dealNextRound(room, deck);
+          room.dishes = dishes;
+          rememberPlaces(room);
+          const photos = new Map();
+          for (const d of dishes) if (d.photoCredit) photos.set(d.image, (photos.get(d.image) ?? new Set()).add(d.placeId));
+          rounds.push({ deck, repeat, radius: search.radius, calls: calls - before, cards: cardCount(room),
+            places: [...new Set(dishes.map(d => d.placeId))],
+            sharedPhoto: [...photos.values()].some(p => p.size > 1), noImage: dishes.some(d => !d.image) });
+        };
+        await next();               // one new place
+        fail = true; await next();  // the search fails
+        fail = false; await next(); // nothing new
+        await next();               // nothing new, widest circle
+        await next();               // no need to search again
+      }
+      process.stdout.write(JSON.stringify(rounds));
+    `);
+    const rounds = JSON.parse(out);
+    assert.equal(rounds.length, 10);
+    for (const five of [rounds.slice(0, 5), rounds.slice(5)]) {
+      const [found, failed, ...nothing] = five;
+      assert.equal(found.repeat, false);
+      assert.equal(found.places[0], "new");
+      assert.equal(found.places.length, 10);
+      assert.deepEqual([failed.repeat, failed.radius, failed.places.length], [true, 16000, 13]);
+      assert.deepEqual(nothing.map((r: { radius: number; calls: number }) => [r.radius, r.calls]), [[32000, 1], [50000, 1], [50000, 0]]);
+      for (const round of nothing) assert.deepEqual([round.repeat, round.places.length], [true, 13]);
+      for (const round of five) {
+        assert.ok(round.cards >= round.places.length);
+        assert.equal(round.sharedPhoto, false);
+        assert.equal(round.noImage, false);
+      }
+    }
+  });
+
+  it("keeps searching the widest circle until its fast food has been dealt too", () => {
+    const out = runFixture(`
+      const { dealNextRound, fetchNearbyRestaurants } = await import("./server/places.ts");
+      const { rememberPlaces } = await import("./server/sessions.ts");
+      const popular = Array.from({ length: 20 }, (_, i) => ({
+        id: "a" + i, displayName: { text: "Grill " + i }, types: ["american_restaurant"] }));
+      const chain = { id: "bk", displayName: { text: "Burger King" }, formattedAddress: "Tampa, FL, USA", types: ["fast_food_restaurant"] };
+      let calls = 0, fastFoodDown = true;
+      globalThis.fetch = async (_, options) => {
+        calls++;
+        if (!JSON.parse(options.body).includedTypes) return Response.json({ places: popular });
+        return fastFoodDown ? new Response("", { status: 503 }) : Response.json({ places: [chain] });
+      };
+      const search = { lat: 28, lng: -82, radius: 50000, meal: "dinner", when: null };
+      const { dishes } = await fetchNearbyRestaurants(28, -82, 50000, "dinner", null);
+      const room = { mode: "dine-out", deck: "places", round: 1, dishes, search, seenPlaces: new Set() };
+      rememberPlaces(room);
+      const rounds = [];
+      for (let i = 0; i < 4; i++) {
+        const before = calls;
+        const { dishes, repeat } = await dealNextRound(room);
+        room.dishes = dishes;
+        rememberPlaces(room);
+        rounds.push([repeat, dishes[0].placeId === "bk", calls - before]);
+        fastFoodDown = false;
+      }
+      process.stdout.write(JSON.stringify(rounds));
+    `);
+    // Fast food is down, then found, then has nothing new, then isn't asked.
+    assert.deepEqual(JSON.parse(out).map(([repeat, , calls]: [boolean, boolean, number]) => [repeat, calls]),
+      [[true, 2], [false, 2], [true, 2], [true, 0]]);
+    assert.equal(JSON.parse(out)[1][1], true);
   });
 
   it("deals no breakfast cards for an american_restaurant with no listed hours", () => {
@@ -1239,6 +1361,55 @@ describe("suggested dishes by place type", () => {
     assert.equal(suggestedDishesFor(bahama, "Caribbean Restaurant", "dinner", "caribbean_restaurant"), CUISINE_DISHES.Seafood);
   });
 
+  it("deals every restaurant three dishes and never shows one example photo on two of them", () => {
+    const check = (cuisine: string, places: number) => {
+      const dealt = dealSuggestions(Array.from({ length: places }, () => CUISINE_DISHES[cuisine]));
+      const files = dealt.flat().flatMap(dish => dish.photo?.file ?? []);
+      assert.ok(dealt.every(dishes => dishes.length === 3 && new Set(dishes.map(dish => dish.name)).size === 3), cuisine);
+      assert.equal(new Set(files).size, files.length, cuisine);
+      return places * 3 - files.length;
+    };
+    for (const [cuisine, places] of [["American", 15], ["Mexican", 6], ["Italian", 6], ["Chinese", 5], ["Thai", 4], ["Pizza", 5]] as const) {
+      assert.equal(check(cuisine, places), 0, `${cuisine} shows a photo on every card`);
+    }
+    // However crowded, nobody loses a card. Only a repeat gives up its photo.
+    for (const cuisine of Object.keys(CUISINE_DISHES)) check(cuisine, 20);
+  });
+
+  it("has a different photo for every dish, including the ones a full cuisine borrows", () => {
+    const pages = new Map<string, string>();
+    for (const [cuisine, pool] of Object.entries(CUISINE_DISHES)) {
+      for (const dish of [...pool, ...alsoServes(pool)]) {
+        const photo = examplePhotoFor(dish.name);
+        assert.ok(photo && existsSync(resolve("assets", photo.file)), dish.name);
+        assert.equal(pages.get(photo.pageUrl) ?? dish.name, dish.name);
+        pages.set(photo.pageUrl, dish.name);
+      }
+      const own = new Set(pool.map(dish => dish.name));
+      assert.ok(alsoServes(pool).every(dish => !own.has(dish.name)), cuisine);
+    }
+  });
+
+  it("deals a chain its really photographed items first, with the credit each license needs", () => {
+    for (let round = 0; round < 20; round++) {
+      const mcd = curatedChainDishes("McDonald's", "dinner")!;
+      assert.equal(mcd.length, 4);
+      assert.ok(mcd.every(dish => dish.photo));
+      const bk = curatedChainDishes("Burger King", "dinner")!;
+      assert.deepEqual(bk.map(dish => !!dish.photo), [true, true, true, false]);
+      // No photos on file: the chain keeps its four cards.
+      assert.equal(curatedChainDishes("Chipotle", "dinner")!.length, 4);
+    }
+    for (const [key, photo] of Object.entries(chainPhotos)) {
+      // Released apps accept only this shape for a chain item's photo.
+      assert.equal(photo.file, `dishes/approved/${key}-${photo.version}.jpg`);
+      assert.ok(existsSync(resolve("assets", photo.file)), key);
+      assert.ok(photo.author && photo.license && photo.pageUrl.startsWith("https://commons.wikimedia.org/"), key);
+    }
+    const listed = curatedChainKeys();
+    assert.deepEqual(Object.keys(chainPhotos).filter(key => !listed.has(key)), []);
+  });
+
   it("still skips fast food and morning types at dinner", () => {
     assert.equal(suggestedDishesFor(["sandwich_shop", "fast_food_restaurant"], "Fast Food Restaurant", "dinner", "fast_food_restaurant"), null);
     assert.equal(suggestedDishesFor(["breakfast_restaurant", "american_restaurant"], "Breakfast Restaurant", "dinner", "breakfast_restaurant"), CUISINE_DISHES.American);
@@ -1308,5 +1479,35 @@ describe("personal recipe safety", () => {
       db.close();
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("Cook In round rotation", () => {
+  it("deals unseen recipes from the bank before wrapping around, and repeats exact shortlists", async () => {
+    const first = RECIPES.slice(0, COOK_IN_DECK_SIZE);
+    const seenRecipes = new Set(first.map((d) => d.id));
+    const room = {
+      mode: "cook-in" as const,
+      shortlist: false,
+      round: 1,
+      dishes: first,
+      seenPlaces: new Set<string>(),
+      seenRecipes,
+    };
+    const round2 = await dealNextRound(room);
+    assert.equal(round2.repeat, false);
+    assert.equal(round2.dishes.length, COOK_IN_DECK_SIZE);
+    assert.ok(round2.dishes.every((d) => !seenRecipes.has(d.id)));
+    round2.dishes.forEach((d) => seenRecipes.add(d.id));
+
+    const round3 = await dealNextRound(room);
+    assert.equal(round3.repeat, true);
+    assert.equal(round3.dishes.length, COOK_IN_DECK_SIZE);
+    assert.equal(seenRecipes.size, 0);
+
+    const shortlistRoom = { ...room, shortlist: true, dishes: first.slice(0, 5), seenRecipes: new Set<string>() };
+    const repeated = await dealNextRound(shortlistRoom);
+    assert.equal(repeated.repeat, true);
+    assert.deepEqual(new Set(repeated.dishes.map((d) => d.id)), new Set(shortlistRoom.dishes.map((d) => d.id)));
   });
 });

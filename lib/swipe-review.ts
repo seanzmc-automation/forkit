@@ -2,12 +2,20 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { tabGet, tabSet } from "./tab-storage";
 import { Platform } from "react-native";
 import type { Dish } from "./food-data";
+import { isUsAddress } from "../shared/menu-art";
 
 export type SwipeVote = "like" | "pass";
 export interface ReviewedSwipe {
   dish: Dish;
   vote: SwipeVote;
 }
+/** Street and city, enough to tell two branches apart. Only US addresses are shortened. */
+export function shortAddress(address?: string): string {
+  const parts = (address ?? "").split(",").map((part) => part.trim()).filter(Boolean);
+  if (parts.length < 3 || !isUsAddress(address)) return parts.join(", ");
+  return parts.slice(0, -1).filter((part) => !/^[A-Z]{2}(?: \d{5}(?:-\d{4})?)?$/.test(part)).join(", ");
+}
+
 export type OwnVotes = { round: number; swipes: Record<string, SwipeVote> };
 
 let last: { code: string; userId: string; votes: OwnVotes } | undefined;

@@ -4,12 +4,12 @@ import { on, once } from "node:events";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import WebSocket from "ws";
-import { DISHES } from "../lib/food-data";
+import { DISHES, RECIPES } from "../lib/food-data";
 import { countPushTickets, matchPushTarget, sendMatchPush } from "../server/push";
 import { registerRoutes } from "../server/routes";
 import { removeMember, sessions } from "../server/sessions";
 
-type PushMessage = { to: string; sound: string; channelId: string; data: { code: string } };
+type PushMessage = { to: string; sound: string; channelId: string; data: { code: string; dish?: { description: string } } };
 
 async function checkMatchPush() {
   // No push leaves this process. A missing Android channel drops the whole
@@ -151,7 +151,8 @@ async function checkLeaveAndAwayRecipients() {
     code: string,
     name: string,
     pushToken?: string,
-    reconnectToken?: string
+    reconnectToken?: string,
+    recipeCount?: number
   ) {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     sockets.push(ws);
@@ -173,6 +174,7 @@ async function checkLeaveAndAwayRecipients() {
       name,
       userId: id,
       ...(reconnectToken ? { reconnectToken } : {}),
+      ...(recipeCount ? { recipeCount } : {}),
       ...(pushToken ? { pushToken, matchChannel: "default" } : {}),
     });
     const joined = await next("joined");
@@ -353,6 +355,72 @@ async function checkLeaveAndAwayRecipients() {
 
       const recipients = (await pushPromise).map((m) => m.to).sort();
       assert.deepEqual(recipients, [hostToken, voterToken].sort());
+    }
+
+    // 4. An app from before r21 gets only recipes it has in a later round. When
+    //    it joins a deck with newer ones, they arrive written out on every path:
+    //    the join, the match, its notification and a replay.
+    {
+      const openDeck = async (recipeOrder?: string[], recipeCount?: number) => {
+        const res = await originalFetch(`${origin}/api/sessions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mode: "cook-in", swipeFirst: true, recipeOrder, recipeCount }),
+          signal,
+        });
+        return (await res.json()) as { code: string; dishes: Card[] };
+      };
+      type Card = { id: string; description: string };
+      const isWrittenOut = (card: Card) => /\n\nSteps\n1\. /.test(card.description) && card.description.includes("• ");
+      const ids = RECIPES.map((dish) => dish.id);
+      const [first, newer] = [ids.slice(0, 20), ids.slice(20, 40)];
+
+      // An old app that names no recipes, or only some, is dealt ones it has.
+      for (const order of [undefined, first.slice(0, 3)]) {
+        const { dishes } = await openDeck(order);
+        assert.deepEqual(new Set(dishes.map((card) => card.id)), new Set(first));
+      }
+
+      for (const hasOldApp of [true, false]) {
+        const { code } = await openDeck(first, RECIPES.length);
+        const host = await joinRoom(code, "Host", undefined, undefined, RECIPES.length);
+        const friend = await joinRoom(code, "Friend", undefined, undefined, hasOldApp ? undefined : RECIPES.length);
+        for (const member of [host, friend]) {
+          for (const dishId of first) member.send({ type: "swipe", dishId, vote: "pass", round: 1 });
+          member.send({ type: "ping" });
+          await member.next("pong");
+        }
+        host.send({ type: "new_round" });
+        const { dishes, session } = await friend.next("new_round");
+        assert.deepEqual(new Set(dishes.map((card: Card) => card.id)), new Set(hasOldApp ? first : newer));
+        assert.equal(session.repeat, hasOldApp);
+      }
+
+      const { code, dishes } = await openDeck(newer, RECIPES.length);
+      assert.deepEqual(dishes, RECIPES.slice(20, 40));
+      const host = await joinRoom(code, "Host", "ExpoPushToken[newapphost31]", undefined, RECIPES.length);
+      const friend = await joinRoom(code, "Friend", "ExpoPushToken[oldappuser32]");
+      assert.deepEqual(host.joined.dishes, dishes);
+      assert.ok(friend.joined.dishes.every(isWrittenOut));
+
+      const pushPromise = nextPush();
+      host.send({ type: "swipe", dishId: dishes[0].id, vote: "like" });
+      friend.send({ type: "swipe", dishId: dishes[0].id, vote: "like" });
+      const [forNew, forOld] = [await host.next("match"), await friend.next("match")];
+      assert.ok(isWrittenOut(forOld.dish) && isWrittenOut(forOld.session.matchedDish));
+      assert.deepEqual(forNew.dish, dishes[0]);
+
+      const push = new Map((await pushPromise).map((m) => [m.to, m.data.dish!.description]));
+      assert.equal(push.get("ExpoPushToken[oldappuser32]"), forOld.dish.description);
+      assert.equal(push.get("ExpoPushToken[newapphost31]"), dishes[0].description);
+
+      const reopened = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+      sockets.push(reopened);
+      await once(reopened, "open", { signal });
+      reopened.send(JSON.stringify({ type: "join", code, userId: friend.id }));
+      const replay = JSON.parse(String((await once(reopened, "message", { signal }))[0]));
+      assert.equal(replay.type, "match");
+      assert.ok(isWrittenOut(replay.dish));
     }
   } finally {
     globalThis.fetch = originalFetch;

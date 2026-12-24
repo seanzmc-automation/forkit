@@ -1,7 +1,8 @@
 import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "node:http";
 import type { Deck, Dish, Meal, SampleReason, SessionMode } from "../lib/food-data";
-import { DECKS, MEALS, shuffleDishes, shuffleRecipes } from "../lib/food-data";
+import { COOK_IN_DECK_SIZE, DECKS, drawRecipeDeck, MEALS, RECIPES, shuffleDishes } from "../lib/food-data";
+import { recipeCardFor, recipesKnown } from "./recipe-text";
 import {
   clientIpFromIncoming,
   failedLookupLimiter,
@@ -23,6 +24,7 @@ import {
   leaveSession,
   ownsSeat,
   rememberPlaces,
+  rememberRecipes,
   sessions,
   type Session,
 } from "./sessions";
@@ -34,7 +36,7 @@ import { validGroupSize } from "../shared/voting";
 import { encodeDeck } from "../shared/menu-deck";
 import { normalizeRoomCode } from "../shared/room-code";
 import { resolvePublicOrigin, type PublicOrigin } from "./origin";
-import { countRoom, openGrowth } from "./growth";
+import { countRoom, openGrowth, purgeGrowth } from "./growth";
 import { registerGrowth } from "./growth-page";
 import { attachWebSocket } from "./ws";
 
@@ -81,7 +83,14 @@ export async function registerRoutes(
   }
 
   const growth = openGrowth(env);
-  if (growth) httpServer.once("close", () => growth.close());
+  if (growth) {
+    const sweep = setInterval(purgeGrowth, 60 * 60_000);
+    sweep.unref();
+    httpServer.once("close", () => {
+      clearInterval(sweep);
+      growth.close();
+    });
+  }
   const owner = registerRecipeReview(app, moderation, env, !!growth);
   registerGrowth(app, growth, owner, env, publicOrigin);
 
@@ -91,6 +100,9 @@ export async function registerRoutes(
     res.json({
       status: "ok",
       recipeModeration: !!moderation,
+      recipeCount: RECIPES.length,
+      minAppVersion: env.MIN_APP_VERSION?.trim() || null,
+      latestAppVersion: env.LATEST_APP_VERSION?.trim() || null,
       origin: publicOrigin.origin,
       sessions: sessions.size,
       uptime: Math.round(process.uptime()),
@@ -174,23 +186,29 @@ export async function registerRoutes(
       }
       dishes = selected;
     } else if (mode === "cook-in") {
-      dishes = shuffleRecipes();
+      // Recipes we pick are ones the creator's app can open.
+      const bank = RECIPES.slice(0, recipesKnown(req.body?.recipeCount));
       if (swipeFirst === true && recipeOrder !== undefined) {
-        // Keep this device's existing deck. Only the ordering comes from the
-        // client; names, photos and recipe contents come from our catalog.
-        const ranks = new Map<string, number>();
+        // Keep this device's existing deck order against the full bank; names,
+        // photos and recipe contents always come from our catalog.
+        const byId = new Map(RECIPES.map((dish) => [dish.id, dish]));
         if (
           !Array.isArray(recipeOrder) ||
           !recipeOrder.length ||
-          recipeOrder.length > dishes.length ||
-          recipeOrder.some((id) => !dishes.some((dish) => dish.id === id)) ||
+          recipeOrder.length > RECIPES.length ||
+          recipeOrder.some((id) => typeof id !== "string" || !byId.has(id)) ||
           new Set(recipeOrder).size !== recipeOrder.length
         ) {
           return res.status(400).json({ error: "This recipe deck cannot be shared." });
         }
-        recipeOrder.forEach((id, i) => ranks.set(id, i));
-        // Recipes added on a newer server follow the client's existing cards.
-        dishes.sort((a, b) => (ranks.get(a.id) ?? ranks.size) - (ranks.get(b.id) ?? ranks.size));
+        const ordered = recipeOrder.map((id) => byId.get(id)!);
+        const included = new Set(ordered.map((dish) => dish.id));
+        const fillCount = Math.max(0, COOK_IN_DECK_SIZE - ordered.length);
+        dishes = fillCount
+          ? [...ordered, ...drawRecipeDeck(bank.filter((dish) => !included.has(dish.id)), fillCount)]
+          : ordered;
+      } else {
+        dishes = drawRecipeDeck(bank);
       }
       console.log(`Created cook-in session with ${dishes.length} recipes`);
     } else if (lat !== undefined || lng !== undefined) {
@@ -250,6 +268,7 @@ export async function registerRoutes(
       seenPlaces: new Set(),
     };
     rememberPlaces(session);
+    rememberRecipes(session);
 
     sessions.set(code, session);
     countRoom(session, "opened");
@@ -258,7 +277,10 @@ export async function registerRoutes(
         ? {
             code,
             session: getSessionState(session),
-            dishes: encodeDeck(dishes, req.body?.supportsMenuDeck === true),
+            dishes: encodeDeck(
+              dishes.map((dish) => recipeCardFor(dish, recipesKnown(req.body?.recipeCount))),
+              req.body?.supportsMenuDeck === true
+            ),
             inviteOrigin: publicOrigin.origin,
           }
         : { code, mode, dishCount: dishes.length }

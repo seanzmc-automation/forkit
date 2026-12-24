@@ -19,6 +19,7 @@ Every variable the client, server and builds read. Rules every change must follo
 - `PRIVACY_CONTACT_EMAIL` — website (`forkit-website`); contact address shown on `/privacy` and the home page.
 - `APP_STORE_URL`, `PLAY_STORE_URL` — website (`forkit-website`), optional; store links on the public home page. An unset Play URL shows the Android tester signup form. Set the Play URL when the public listing is live.
 - `ANDROID_CERT_SHA256` — server-side; Play app-signing key SHA-256 for `/.well-known/assetlinks.json` (Android App Links). Absent ⇒ 404.
+- `MIN_APP_VERSION`, `LATEST_APP_VERSION` — server-side, optional; exposed on `GET /api/health` (`minAppVersion`, `latestAppVersion`). When `MIN_APP_VERSION` is newer than a native client's installed `app.json` version, `SwipeScreen` shows a soft, dismissible update notice linking to `/get`. Unset ⇒ no banner.
 
 ## Personal recipe moderation
 

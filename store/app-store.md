@@ -26,7 +26,8 @@ Swipe right on dinner
 content?" → **Yes**, and "I have the necessary rights". The app shows
 restaurant data from Google Places with attribution in the app. Dine Out uses
 ForkIt artwork, including labeled AI illustrations of selected menu items.
-Example dish photos from Wikimedia Commons carry their CC credits on each card.
+Photos of chain menu items and example dishes come from Wikimedia Commons and
+carry their CC credits on each card.
 The host accepts the sharing terms before inviting others to vote on personal recipes. Link imports exclude publisher images.
 Cook In and sample restaurant stock photos use the Unsplash License (see
 [content-rights.md](content-rights.md)). Gemini Maps grounding and spoonacular
@@ -139,7 +140,7 @@ Pick dinner with friends on iPhone or iPad. Try a collection of your own recipes
 • Add a fictional recipe of your own, tap Add to the ForkIt deck and invite a friend. Try Keep private first. Check that sharing requires agreement to the terms and that the second device sees your picked recipe with the ForkIt ones and none of your other saved recipes.
 • Open Report or block in Friends or on a personal recipe match. Check that you can cancel without sending a report. In a test group, choose Block author and leave. Try another invitation with a personal recipe from that device and confirm the recipe stays hidden.
 • Join a shared room across two devices and confirm each member receives a distinct preset food alias in Friends (never "Guest"), and tap New alias to reroll it without collisions.
-• Go offline (airplane mode), open Friends, and tap Leave group in a shared room. Confirm the pending-leave notice appears, then go back online and confirm it clears automatically and no match notification arrives when the rest of the group matches.
+• Go offline (airplane mode), open Friends, tap Leave group in a shared room and confirm. Check that the pending-leave notice appears, then go back online and confirm it clears automatically and no match notification arrives when the rest of the group matches.
 • Start a room, swipe a few cards immediately after opening, background or force-close ForkIt, then reopen it and confirm your swipes and place in the room are restored.
 • Browse Cook In alone (including Teriyaki Salmon Bowl), open a recipe, adjust servings, and share the shopping list.
 • Try a Dine Out deck by place and by dish at 1, 3, and 5 miles. Check directions, delivery, maps, call, and website actions where offered.

@@ -80,6 +80,10 @@ describe("Dine Out artwork (#140)", () => {
     assert.equal(failed.photo, undefined);
     assert.equal(failed.illustration?.key, "bk-whopper");
     assert.match(failed.description, /AI illustration/);
+    // A photo of the chain's own item needs its credit on every screen.
+    const credited = { ...exact, photoCredit: { author: "Example", license: "CC BY", pageUrl: "https://example.org" } };
+    assert.equal(dishPhoto(credited), exact.image);
+    assert.doesNotMatch(dishImagePlan(credited).description ?? "", /AI illustration/);
     const example = {
       ...bk, menuSource: undefined, suggested: true, image: "/assets/dishes/pad-thai.jpg?v=1",
       photoCredit: { author: "Example", license: "CC BY", pageUrl: "https://example.org" },
@@ -88,6 +92,23 @@ describe("Dine Out artwork (#140)", () => {
     assert.equal(dishPhoto({ ...example, suggested: false }), undefined);
     assert.equal(dishImagePlan(example, example.image).photo, undefined);
     assert.equal(dishImagePlan(example, example.image).illustration, undefined);
+  });
+
+  it("allows non-Unsplash recipe photos only with a valid credit and blocks Places hosts", () => {
+    const recipe = { ...bk, placeId: undefined, menuSource: undefined, mode: "cook-in" as const };
+    const credit = { author: "Jane Doe", source: "Pexels", license: "Pexels License", pageUrl: "https://www.pexels.com/photo/1/" };
+    const pexels = { ...recipe, image: "https://images.pexels.com/photos/1/dish.jpeg", photoCredit: credit };
+    assert.equal(dishPhoto(pexels), pexels.image);
+    assert.equal(dishPhoto({ ...pexels, photoCredit: undefined }), undefined);
+    assert.equal(dishPhoto({ ...pexels, photoCredit: { ...credit, author: " " } }), undefined);
+    assert.equal(dishPhoto({ ...pexels, photoCredit: { ...credit, license: "" } }), undefined);
+    assert.equal(dishPhoto({ ...pexels, photoCredit: { ...credit, pageUrl: "javascript:alert(1)" } }), undefined);
+    assert.equal(dishPhoto({ ...recipe, image: "http://images.pexels.com/photos/1/dish.jpeg", photoCredit: credit }), undefined);
+    assert.equal(dishPhoto({ ...recipe, image: "https://lh3.googleusercontent.com/p/photo", photoCredit: credit }), undefined);
+    assert.equal(dishPhoto({ ...recipe, image: "https://places.googleapis.com/v1/media", photoCredit: credit }), undefined);
+    assert.equal(dishPhoto({ ...recipe, image: "/assets/dishes/../images/icon.png", photoCredit: credit }), undefined);
+    assert.equal(dishPhoto({ ...recipe, image: "/assets/dishes/moussaka.jpg?v=1932d63f9b", photoCredit: { author: "Robert", license: "CC BY-SA 2.5" } }), "/assets/dishes/moussaka.jpg?v=1932d63f9b");
+    assert.equal(dishPhoto({ ...bk, image: "https://images.pexels.com/photos/1/dish.jpeg", photoCredit: credit }), undefined);
   });
 });
 const { renderToStaticMarkup } = nodeRequire("react-dom/server") as {
@@ -142,6 +163,9 @@ describe("tab-scoped room recovery", () => {
     assert.equal(first.extractRoomCodeFromUrlPath("/swipe#abc234"), "ABC234");
     assert.equal(first.extractRoomCodeFromUrlPath("/join#bad!"), undefined);
     assert.equal(first.extractRoomCodeFromUrlPath("/join"), undefined);
+    assert.equal(first.shortAddress("918 E Bloomingdale Ave, Brandon, FL 33511, USA"), "918 E Bloomingdale Ave, Brandon");
+    assert.equal(first.shortAddress("1 High St, London SW1A 1AA, UK"), "1 High St, London SW1A 1AA, UK");
+    assert.equal(first.shortAddress(undefined), "");
     const seat = await first.getRoomIdentity("ABC123");
     first.rememberSwipes("ABC123", seat.memberId, 2, [
       { dish: { id: "r1", name: "Private meal" } as Dish, vote: "like" },
@@ -1254,7 +1278,7 @@ describe("fragment invite links (#1 room-code privacy & #2 branded domain)", () 
   it("puts the room code in the URL fragment and uses trusted branded invite origins only on production", async () => {
     const bundle = esbuild.buildSync({
       stdin: {
-        contents: 'export { joinLink } from "./lib/share-session"; export { resolveInviteBaseUrl } from "./shared/invite-url";',
+        contents: 'export { joinLink, shareSessionCode } from "./lib/share-session"; export { resolveInviteBaseUrl } from "./shared/invite-url";',
         resolveDir: process.cwd(),
       },
       bundle: true, platform: "node", format: "cjs", write: false, packages: "external",
@@ -1262,18 +1286,23 @@ describe("fragment invite links (#1 room-code privacy & #2 branded domain)", () 
     const mod = {
       exports: {} as {
         joinLink: (code: string, inviteOrigin?: string) => string;
+        shareSessionCode: (code: string, inviteOrigin?: string) => Promise<string>;
         resolveInviteBaseUrl: (apiUrl: string, candidateOrigin?: string) => string;
       },
     };
+    const shared: string[] = [];
     const prevDomain = process.env.EXPO_PUBLIC_DOMAIN;
     process.env.EXPO_PUBLIC_DOMAIN = "forkit-server-production.up.railway.app";
     try {
       const run = new Function("module", "require", bundle.outputFiles[0].text);
       run(mod, (name: string) => {
-        if (name === "react-native") return { Platform: { OS: "ios" }, Share: { share: async () => {} } };
+        if (name === "react-native") return { Platform: { OS: "ios" }, Share: { share: async (content: { message: string }) => { shared.push(content.message); } } };
         if (name === "expo/fetch") return { fetch: globalThis.fetch };
         throw Error("Unexpected dependency " + name);
       });
+      // Text after the link stops Messages from showing the picture.
+      await mod.exports.shareSessionCode("abc234", "https://play.forkit.seanzmc.com");
+      assert.match(shared[0], /ABC234\nhttps:\/\/play\.forkit\.seanzmc\.com\/join#ABC234$/);
       assert.equal(
         mod.exports.joinLink("abc234"),
         "https://forkit-server-production.up.railway.app/join#ABC234"

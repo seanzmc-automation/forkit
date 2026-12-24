@@ -1,9 +1,9 @@
-import type { Deck, Dish, Meal, SampleReason } from "../lib/food-data";
-import { shuffleDishes } from "../lib/food-data";
+import type { Deck, Dish, Meal, Restaurant, SampleReason, SessionMode } from "../lib/food-data";
+import { COOK_IN_DECK_SIZE, drawRecipeDeck, RECIPES, shuffleDishes, shuffleRecipes } from "../lib/food-data";
 import { chainMenusEnabled, fetchChainDishes, type ChainDish } from "./chain-menus";
-import { CUISINE_DISHES } from "./cuisine-dishes";
+import { alsoServes, CUISINE_DISHES, type SuggestedDish } from "./cuisine-dishes";
 import { curatedChainDishes } from "./curated-chains";
-import { examplePhotoFor, type DishPhoto } from "./dish-photos";
+import { examplePhotoFor, secondPhotoFor, type DishPhoto } from "./dish-photos";
 import { acquirePlacesSlot } from "./limits";
 import { dealDeck, openAt, pickRandom, wholeDeck, type OpeningPeriod } from "./matching";
 import { fetchPopularDishes, menuGroundingEnabled, type GroundedMenu } from "./menu-grounding";
@@ -85,19 +85,46 @@ function extractCuisine(types: string[]): string {
 // breakfast_restaurant and american_restaurant (Golden Corral) gets its
 // American dishes at dinner and its breakfast ones in the morning.
 const MORNING_TYPES = new Set(["breakfast_restaurant", "brunch_restaurant", "cafe", "coffee_shop", "bakery"]);
+// The primary types a breakfast search accepts. "restaurant" covers its more
+// specific types (american_restaurant); without this list, "bakery" alone would
+// also bring supermarkets.
+const BREAKFAST_PRIMARY_TYPES = ["restaurant", "cafe", "coffee_shop", "bakery"];
 const typeServes = (type: string, meal: Meal) => MORNING_TYPES.has(type) === (meal === "breakfast");
 
-// Suggested dishes per place, preferring ones no other place in this room
-// has been given yet.
+// Suggested dishes for every place in a deck, given each one's cuisine list.
+// Every place gets its full three, a first (the one a restaurant card opens
+// on) before anyone gets a second. A place takes what nobody else has: its own
+// cuisine's dishes, then related ones, then a second photo of a dish. Only
+// when all of those have run out does it repeat a dish without a photo, so one
+// example photo never appears on two restaurants.
 const SUGGESTIONS_PER_PLACE = 3;
-function pickSuggestions<T extends { name: string }>(pool: T[], used: Set<string>): T[] {
-  const fresh = pickRandom(pool.filter((d) => !used.has(d.name)), SUGGESTIONS_PER_PLACE);
-  const picked = [
-    ...fresh,
-    ...pickRandom(pool.filter((d) => used.has(d.name)), SUGGESTIONS_PER_PLACE - fresh.length),
-  ];
-  picked.forEach((d) => used.add(d.name));
-  return picked;
+type DealtDish = SuggestedDish & { photo?: DishPhoto };
+export function dealSuggestions(pools: SuggestedDish[][]): DealtDish[][] {
+  const used = new Set<string>();
+  const dealt: DealtDish[][] = pools.map(() => []);
+  // The shortest lists choose first: they have the fewest ways around a clash.
+  const order = pools.map((_, i) => i).sort((a, b) => pools[a].length - pools[b].length);
+  const withPhoto = (from: SuggestedDish[], photoFor: (name: string) => DishPhoto | undefined) =>
+    from.map((dish) => ({ ...dish, photo: photoFor(dish.name) }));
+  const give = (i: number, from: DealtDish[]) => {
+    const fresh = from.filter(({ name, photo }) =>
+      photo && !used.has(photo.file) && dealt[i].every((dish) => dish.name !== name));
+    const [pick] = pickRandom(fresh, 1);
+    if (!pick) return false;
+    used.add(pick.photo!.file);
+    dealt[i].push(pick);
+    return true;
+  };
+  for (let turn = 0; turn < SUGGESTIONS_PER_PLACE; turn++) {
+    const stillShort = order.filter((i) => !give(i, withPhoto(pools[i], examplePhotoFor)));
+    for (const i of stillShort) {
+      if (give(i, withPhoto(alsoServes(pools[i]), examplePhotoFor))) continue;
+      if (give(i, withPhoto(pools[i], secondPhotoFor))) continue;
+      const rest = pools[i].filter(({ name }) => dealt[i].every((dish) => dish.name !== name));
+      dealt[i].push(...pickRandom(rest, 1));
+    }
+  }
+  return dealt;
 }
 
 // Bar types say little about the food, so they count only when no other
@@ -114,7 +141,7 @@ export function suggestedDishesFor(
   cuisineLabel: string,
   meal: Meal,
   primaryType?: string
-): { name: string; desc: string }[] | null {
+): SuggestedDish[] | null {
   if (types.includes("fast_food_restaurant") || primaryType === "fast_food_restaurant") return null;
   const byPrimary = primaryType ? [primaryType, ...types.filter((t) => t !== primaryType)] : types;
   const ordered = [
@@ -138,16 +165,12 @@ export function suggestedDishesFor(
 
 // An example photo of the dish and the credit its license requires.
 function exampleImage(example: DishPhoto) {
-  return {
-    image: `/assets/${example.file}?v=${example.version}`,
-    photoCredit: {
-      author: example.author,
-      license: example.license,
-      licenseUrl: example.licenseUrl,
-      pageUrl: example.pageUrl,
-    },
-  };
+  return { image: `/assets/${example.file}?v=${example.version}`, photoCredit: creditFor(example) };
 }
+
+const creditFor = ({ author, license, licenseUrl, pageUrl, cropped }: DishPhoto) => ({
+  author, license, licenseUrl, pageUrl, ...(cropped ? { cropped } : {}),
+});
 
 /**
  * Sanitizes third-party place attributions while preserving provider text.
@@ -182,7 +205,8 @@ export function logIntegrations() {
 function curatedMenu(name: string, meal: Meal) {
   return curatedChainDishes(name, meal)?.map(item => ({
     name: item.name, breakfast: !!item.breakfast, source: "curated" as const,
-    image: item.approvedPhoto ? `/assets/dishes/approved/${item.approvedPhoto}` : null,
+    image: item.photo ? `/assets/${item.photo.file}` : null,
+    photo: item.photo,
   }));
 }
 
@@ -196,7 +220,7 @@ export async function fetchNearbyRestaurants(
   // the room already dealt.
   exclude?: Set<string>,
   clientKey = "global"
-): Promise<{ dishes: Dish[]; sample?: SampleReason }> {
+): Promise<{ dishes: Dish[]; sample?: SampleReason; partial?: true }> {
   if (!GOOGLE_API_KEY) {
     console.warn("No Google Places API key set, using fallback dishes");
     return { dishes: shuffleDishes(meal), sample: "lookup-failed" };
@@ -207,17 +231,21 @@ export async function fetchNearbyRestaurants(
   const deadline = AbortSignal.timeout(PLACES_SEARCH_TIMEOUT_MS);
   const popular = await searchBatch(search, clientKey, exclude, deadline);
   const popularDone = DINE_OUT_DIAGNOSTICS ? performance.now() : 0;
-  // Only a full page suggests there are more results inside this circle.
+  // Only a full page suggests there are more results inside this circle. A
+  // breakfast page leaves fast food out, so it says nothing about that.
   // Count restaurants after menu selection, not dishes or raw Places hits.
-  const extra = popular.counts?.returned === PLACES_PAGE_SIZE &&
-    popular.counts.kept < TARGET_RESTAURANTS && !deadline.aborted
+  const wantsMore = !!popular.counts && (meal === "breakfast" || popular.counts.returned === PLACES_PAGE_SIZE) &&
+    popular.counts.kept < TARGET_RESTAURANTS;
+  const extra = wantsMore && !deadline.aborted
     ? await searchBatch(search, clientKey, exclude, deadline, popular.dishes)
     : undefined;
   const extraDone = DINE_OUT_DIAGNOSTICS && extra ? performance.now() : 0;
   const dishes = extra ? popular.dishes.concat(extra.dishes) : popular.dishes;
-  const result = dishes.length
-    ? { dishes }
-    : { dishes: shuffleDishes(meal), sample: popular.sample };
+  const result = {
+    ...(dishes.length ? { dishes } : { dishes: shuffleDishes(meal), sample: popular.sample }),
+    // The fast-food search was needed but got no answer.
+    ...(wantsMore && !extra?.counts ? { partial: true as const } : {}),
+  };
   if (DINE_OUT_DIAGNOSTICS) {
     // Include queueing, filtering and menus in each phase. No query or room identifiers.
     console.info(JSON.stringify({
@@ -268,7 +296,11 @@ async function searchBatch(
       body: JSON.stringify({
         ...(supplement
           ? { includedTypes: ["fast_food_restaurant"], rankPreference: "DISTANCE" }
-          : { includedPrimaryTypes: ["restaurant"], rankPreference: "POPULARITY" }),
+          : meal === "breakfast"
+            // Most popular restaurants serve no breakfast, so a plain search
+            // spends nearly its whole page on places that get no cards.
+            ? { includedTypes: [...MORNING_TYPES], includedPrimaryTypes: BREAKFAST_PRIMARY_TYPES, rankPreference: "POPULARITY" }
+            : { includedPrimaryTypes: ["restaurant"], rankPreference: "POPULARITY" }),
         maxResultCount: PLACES_PAGE_SIZE,
         locationRestriction: {
           circle: {
@@ -373,10 +405,9 @@ async function searchBatch(
       console.log(`Chain menu items for ${chainMenus.size}/${places.length} places`);
     }
 
-    // Suggested dishes already given to a place in this room: several
-    // "American" places would otherwise all get Mac & Cheese with the same
-    // example photo.
-    const usedSuggestions = new Set<string>();
+    // Suggestions are dealt once every place that needs them is known, so
+    // several "American" places can't all open on the same example photo.
+    const cards: { shared: Restaurant; menu?: GroundedMenu; pool?: SuggestedDish[]; ready?: Dish[] }[] = [];
 
     for (let pi = 0; pi < places.length; pi++) {
       const place = places[pi];
@@ -423,7 +454,7 @@ async function searchBatch(
       if (types.includes("fast_food_restaurant")) counts.fastFoodKept++;
 
       if (chainItems) {
-        chainItems.forEach((item, di) => {
+        cards.push({ shared, ready: chainItems.map((item, di) => {
           const dish = {
             ...shared,
             id: `${place.id}_${di}`,
@@ -431,20 +462,29 @@ async function searchBatch(
             description: "",
             menuSource: item.source,
           };
-          dishes.push(item.image ? { ...dish, image: item.image } : withMenuArtwork(dish));
-        });
+          if (!item.image) return withMenuArtwork(dish);
+          return { ...dish, image: item.image, ...(item.photo ? { photoCredit: creditFor(item.photo) } : {}) };
+        }) });
         continue;
       }
+      cards.push({ shared, menu, pool: menu ? undefined : suggestions! });
+    }
 
-      const selectedDishes = menu ? menu.dishes : pickSuggestions(suggestions!, usedSuggestions);
-      selectedDishes.forEach((item, di) => {
+    const suggested = dealSuggestions(cards.flatMap(({ pool }) => (pool ? [pool] : [])));
+    for (const { shared, menu, pool, ready } of cards) {
+      if (ready) {
+        dishes.push(...ready);
+        continue;
+      }
+      const selected: DealtDish[] = pool ? suggested.shift()! : menu!.dishes;
+      selected.forEach((item, di) => {
         // Licensed examples belong only to explicitly labeled suggestions.
-        const example = menu ? undefined : examplePhotoFor(item.name);
+        const example = menu ? undefined : item.photo;
         const dish = {
           ...shared,
-          id: `${place.id}_${di}`,
+          id: `${shared.placeId}_${di}`,
           name: item.name,
-          description: item.desc || `Popular at ${restaurantName}`,
+          description: item.desc || `Popular at ${shared.restaurant}`,
           suggested: !menu,
           groundedSources: menu?.sources,
         };
@@ -475,9 +515,13 @@ export interface RoundSearch {
   radius: number;
   meal: Meal;
   when: { day: number; minutes: number } | null;
+  // The widest circle has nothing left that this room hasn't seen.
+  exhausted?: boolean;
 }
 
 export interface RoundSession {
+  mode?: SessionMode;
+  shortlist?: boolean;
   round: number;
   dishes: Dish[];
   // The whole deck, when the round that just ended was a final one.
@@ -486,34 +530,94 @@ export interface RoundSession {
   radius?: number;
   search?: RoundSearch;
   seenPlaces: Set<string>;
+  // Every real place dealt so far with its dishes, the longest ago first.
+  dealtPlaces?: Map<string, Dish[]>;
+  seenRecipes?: Set<string>;
+  members?: ReadonlyMap<string, { recipesKnown: number }>;
 }
 
-// The next round's deck: places farther out that haven't been dealt yet, or,
-// when there are none (or it's cook-in, or a sample room), the same deck
-// reshuffled.
+// Up to `count` places from earlier rounds, the longest ago first, to go with
+// `fresh`. Two places in a deck never show the same example photo: places that
+// would are the last choice, and then show the dish without its photo.
+function earlierPlaces(session: RoundSession, fresh: Dish[], count: number): Dish[] {
+  const used = new Set(fresh.flatMap((d) => (d.photoCredit ? [d.image] : [])));
+  const clashes = (dish: Dish) => !!dish.photoCredit && used.has(dish.image);
+  const picked: Dish[] = [];
+  let left = count;
+  const add = (dishes: Dish[]) => {
+    for (const dish of dishes) {
+      picked.push(clashes(dish) ? withMenuArtwork({ ...dish, photoCredit: undefined }) : dish);
+    }
+    for (const dish of dishes) if (dish.photoCredit) used.add(dish.image);
+    left--;
+  };
+  const later: Dish[][] = [];
+  for (const dishes of session.dealtPlaces?.values() ?? []) {
+    if (left <= 0) break;
+    if (dishes.some(clashes)) later.push(dishes);
+    else add(dishes);
+  }
+  for (const dishes of later) if (left > 0) add(dishes);
+  return picked;
+}
+
+// The next round's deck: places farther out that haven't been dealt yet for
+// dine-out (with earlier ones when there are only a few), unseen recipes from
+// the bank for non-shortlist cook-in, or a reshuffle when there is nothing new.
+// Older apps can't open a recipe they don't have while swiping, so a room
+// holding one gets only recipes every member's app has.
 export async function dealNextRound(
   session: RoundSession,
   clientKey = "global"
 ): Promise<{ dishes: Dish[]; repeat: boolean }> {
+  if (session.mode === "cook-in" && !session.shortlist && RECIPES.length > COOK_IN_DECK_SIZE) {
+    const known = [...(session.members?.values() ?? [])].map((m) => m.recipesKnown);
+    const bank = RECIPES.slice(0, Math.min(RECIPES.length, ...known));
+    const seen = session.seenRecipes ?? new Set(session.dishes.map((d) => d.id));
+    const unseen = bank.filter((d) => !seen.has(d.id));
+    if (unseen.length > 0) {
+      const fresh = shuffleRecipes(unseen).slice(0, COOK_IN_DECK_SIZE);
+      if (fresh.length === COOK_IN_DECK_SIZE) return { dishes: fresh, repeat: false };
+      const fill = drawRecipeDeck(
+        bank.filter((d) => seen.has(d.id)),
+        COOK_IN_DECK_SIZE - fresh.length
+      );
+      return { dishes: [...fresh, ...fill], repeat: false };
+    }
+    session.seenRecipes?.clear();
+    return { dishes: drawRecipeDeck(bank, COOK_IN_DECK_SIZE), repeat: true };
+  }
   const search = session.search;
   if (search) {
     const radius = Math.min(search.radius * ROUND_RADIUS_GROWTH, MAX_RADIUS_METERS);
-    const { dishes, sample } = await fetchNearbyRestaurants(
-      search.lat,
-      search.lng,
-      radius,
-      search.meal,
-      search.when,
-      session.seenPlaces,
-      clientKey
-    );
-    search.radius = radius;
-    // A sample result means nothing new was found (or the lookup failed):
-    // keep the real places from before rather than switch to made-up ones.
-    if (!sample && dishes.length > 0) {
-      session.radius = radius;
-      return { dishes: dealDeck(dishes, session.deck), repeat: false };
+    if (!search.exhausted) {
+      const { dishes, sample, partial } = await fetchNearbyRestaurants(
+        search.lat,
+        search.lng,
+        radius,
+        search.meal,
+        search.when,
+        session.seenPlaces,
+        clientKey
+      );
+      // A search that never got an answer is tried again next round.
+      if (sample !== "busy" && sample !== "lookup-failed") {
+        search.radius = radius;
+        search.exhausted = !!sample && !partial && radius === MAX_RADIUS_METERS;
+      }
+      // A sample result means nothing new was found (or the lookup failed):
+      // keep the real places from before rather than switch to made-up ones.
+      if (!sample && dishes.length > 0) {
+        session.radius = radius;
+        const missing = TARGET_RESTAURANTS - new Set(dishes.map((d) => d.placeId)).size;
+        const earlier = earlierPlaces(session, dishes, missing);
+        // New places first, so nobody swipes through old ones to reach them.
+        return { dishes: [...dealDeck(dishes, session.deck), ...dealDeck(earlier, session.deck)], repeat: false };
+      }
     }
+    // Not just the last round: that can be one or two places.
+    const earlier = earlierPlaces(session, [], PLACES_PAGE_SIZE);
+    if (earlier.length > 0) return { dishes: dealDeck(earlier, session.deck), repeat: true };
   }
   return { dishes: dealDeck(wholeDeck(session), session.deck), repeat: true };
 }

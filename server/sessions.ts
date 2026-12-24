@@ -5,9 +5,11 @@ import { pickUnusedAlias } from "../shared/aliases";
 import { MAX_MEMBER_TOKENS_PER_SESSION } from "./limits";
 import { encodeDeck } from "../shared/menu-deck";
 import { countRoom, type RoomStep } from "./growth";
+import { groupCards, winnerKey } from "../shared/voting";
 import { checkForMatch, finalRoundReady, matchReady } from "./matching";
 import type { RoundSearch } from "./places";
 import { sendMatchPush, type PushTarget } from "./push";
+import { recipeMessageFor } from "./recipe-text";
 
 // How long a member whose socket closed (app backgrounded, killed, or lost
 // signal) stays in the room as "away": their swipes still count and they still
@@ -28,6 +30,8 @@ export interface SessionMember {
   supportsMenuDeck?: boolean;
   // This app shows the "Everyone's here" button.
   supportsGathering?: boolean;
+  // How many built-in recipes this app has ingredients and steps for.
+  recipesKnown: number;
   swipes: Record<string, "like" | "pass">;
   // Unbroadcast secret bound to this member on join; required to reclaim
   // this member slot on reconnect. Absent for legacy pre-1.0.7 clients.
@@ -114,6 +118,12 @@ export interface Session {
   // Place ids and lowercased names already dealt in this room, so a new
   // round doesn't deal them again.
   seenPlaces: Set<string>;
+  // Every real place dealt so far with its dishes, the longest ago first, for
+  // rounds that find few new places or none.
+  dealtPlaces?: Map<string, Dish[]>;
+  // Recipe IDs already dealt in a non-shortlist cook-in room so new rounds
+  // draw unseen recipes from the bank before repeating.
+  seenRecipes?: Set<string>;
 }
 
 export const sessions = new Map<string, Session>();
@@ -249,20 +259,38 @@ export function rememberPlaces(session: Session) {
     if (d.placeId) session.seenPlaces.add(d.placeId);
     session.seenPlaces.add(d.restaurant.trim().toLowerCase());
   }
+  // Only a searched room has real places to come back to.
+  if (!session.search) return;
+  const dealt = (session.dealtPlaces ??= new Map());
+  for (const dishes of groupCards(session.dishes, false)) {
+    const id = winnerKey(dishes[0]);
+    // The first deal has all of a place's photos; a repeat can lack some.
+    const first = dealt.get(id) ?? dishes;
+    dealt.delete(id);
+    dealt.set(id, first);
+  }
+}
+
+export function rememberRecipes(session: Session) {
+  if (session.mode !== "cook-in" || session.shortlist) return;
+  session.seenRecipes ??= new Set();
+  for (const d of session.dishes) session.seenRecipes.add(d.id);
 }
 
 export function broadcastToSession(session: Session, message: object, excludeId?: string) {
   const hasDeck = "dishes" in message && message.dishes === session.dishes;
-  let plain: string | undefined, compact: string | undefined;
+  const encoded = new Map<string, string>();
   for (const member of session.members.values()) {
     if (member.id === excludeId || member.ws.readyState !== WebSocket.OPEN) continue;
-    if (hasDeck && member.supportsMenuDeck) {
-      compact ??= JSON.stringify({ ...message, dishes: encodeDeck(session.dishes, true) });
-      member.ws.send(compact);
-    } else {
-      plain ??= JSON.stringify(message);
-      member.ws.send(plain);
+    const compact = hasDeck && !!member.supportsMenuDeck;
+    const key = `${compact}-${member.recipesKnown}`;
+    let text = encoded.get(key);
+    if (text === undefined) {
+      const own = recipeMessageFor(message, member.recipesKnown) as { dishes?: Dish[] };
+      text = JSON.stringify(compact ? { ...own, dishes: encodeDeck(own.dishes!, true) } : own);
+      encoded.set(key, text);
     }
+    member.ws.send(text);
   }
 }
 

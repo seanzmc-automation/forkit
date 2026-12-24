@@ -32,21 +32,21 @@ export function daysBefore(day: string, days: number): string {
 
 export class Growth {
   private readonly db: DatabaseSync;
-  private lastPurge = "";
   constructor(file: string) {
     this.db = openPrivateDatabase(file);
     this.db.exec(`CREATE TABLE IF NOT EXISTS counts (
       day TEXT NOT NULL, event TEXT NOT NULL, detail TEXT NOT NULL, n INTEGER NOT NULL,
       PRIMARY KEY (day, event, detail)
     ) WITHOUT ROWID`);
+    this.purge();
+  }
+
+  /** Deletes expired days. Runs on open and on a timer, so quiet servers keep the promise too. */
+  purge() {
+    this.db.prepare("DELETE FROM counts WHERE day < ?").run(daysBefore(growthDay(), GROWTH_KEEP_DAYS));
   }
 
   add(event: string, detail: string, time = Date.now()) {
-    const today = growthDay();
-    if (this.lastPurge !== today) {
-      this.db.prepare("DELETE FROM counts WHERE day < ?").run(daysBefore(today, GROWTH_KEEP_DAYS));
-      this.lastPurge = today;
-    }
     this.db.prepare(`INSERT INTO counts(day, event, detail, n) VALUES(?, ?, ?, 1)
       ON CONFLICT(day, event, detail) DO UPDATE SET n = n + 1`).run(growthDay(time), event, detail);
   }
@@ -100,9 +100,12 @@ export function countRoom(room: { mode: SessionMode; createdAt: number; counted?
   quietly((growth) => growth.add(step, room.mode, room.createdAt));
 }
 
-export function countFriend(fromBrowser: boolean) {
-  quietly((growth) => growth.add("friend", fromBrowser ? "browser" : "app"));
+/** Counts a friend on the day their room opened, like the group they joined. */
+export function countFriend(room: { createdAt: number }, fromBrowser: boolean) {
+  quietly((growth) => growth.add("friend", fromBrowser ? "browser" : "app", room.createdAt));
 }
+
+export const purgeGrowth = () => quietly((growth) => growth.purge());
 
 export function countTap(tag: string, device: unknown) {
   if (typeof device !== "string" || !DEVICES.includes(device)) return;
