@@ -4,6 +4,7 @@ import type { Deck, Dish, Meal, SampleReason, SessionMode } from "../lib/food-da
 import { pickUnusedAlias } from "../shared/aliases";
 import { MAX_MEMBER_TOKENS_PER_SESSION } from "./limits";
 import { encodeDeck } from "../shared/menu-deck";
+import { groupCards, winnerKey } from "../shared/voting";
 import { checkForMatch, finalRoundReady, matchReady } from "./matching";
 import type { RoundSearch } from "./places";
 import { sendMatchPush, type PushTarget } from "./push";
@@ -114,6 +115,9 @@ export interface Session {
   // Place ids and lowercased names already dealt in this room, so a new
   // round doesn't deal them again.
   seenPlaces: Set<string>;
+  // Every real place dealt so far with its dishes, the longest ago first, for
+  // rounds that find few new places or none.
+  dealtPlaces?: Map<string, Dish[]>;
   // Recipe IDs already dealt in a non-shortlist cook-in room so new rounds
   // draw unseen recipes from the bank before repeating.
   seenRecipes?: Set<string>;
@@ -251,6 +255,16 @@ export function rememberPlaces(session: Session) {
   for (const d of session.dishes) {
     if (d.placeId) session.seenPlaces.add(d.placeId);
     session.seenPlaces.add(d.restaurant.trim().toLowerCase());
+  }
+  // Only a searched room has real places to come back to.
+  if (!session.search) return;
+  const dealt = (session.dealtPlaces ??= new Map());
+  for (const dishes of groupCards(session.dishes, false)) {
+    const id = winnerKey(dishes[0]);
+    // The first deal has all of a place's photos; a repeat can lack some.
+    const first = dealt.get(id) ?? dishes;
+    dealt.delete(id);
+    dealt.set(id, first);
   }
 }
 

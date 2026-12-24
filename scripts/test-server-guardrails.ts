@@ -1160,6 +1160,85 @@ describe("Dine Out discovery and artwork", () => {
     assert.deepEqual(JSON.parse(out), ["no-restaurants", "closed", "no-menu", ["east@East Road"]]);
   });
 
+  it("asks for places that serve breakfast in a breakfast room only", () => {
+    const out = runFixture(`
+      const { fetchNearbyRestaurants } = await import("./server/places.ts");
+      const calls = [];
+      globalThis.fetch = async (_, options) => { calls.push(JSON.parse(options.body)); return Response.json({ places: [] }); };
+      for (const meal of ["breakfast", "lunch", "dinner"]) await fetchNearbyRestaurants(28, -82, 3000, meal, null);
+      process.stdout.write(JSON.stringify(calls));
+    `);
+    // A short breakfast page still looks for fast food, which it leaves out.
+    const [breakfast, fastFood, ...rest] = JSON.parse(out);
+    assert.deepEqual(fastFood.includedTypes, ["fast_food_restaurant"]);
+    assert.equal(rest.length, 2);
+    assert.deepEqual(breakfast.includedTypes, ["breakfast_restaurant", "brunch_restaurant", "cafe", "coffee_shop", "bakery"]);
+    assert.deepEqual(breakfast.includedPrimaryTypes, ["restaurant", "cafe", "coffee_shop", "bakery"]);
+    for (const call of rest) {
+      assert.equal(call.includedTypes, undefined);
+      assert.deepEqual(call.includedPrimaryTypes, ["restaurant"]);
+    }
+  });
+
+  it("never shrinks a room to the few places its last search found", () => {
+    const out = runFixture(`
+      const { dealNextRound } = await import("./server/places.ts");
+      const { rememberPlaces } = await import("./server/sessions.ts");
+      const { cardCount } = await import("./server/matching.ts");
+      const grill = (id) => ({ id, displayName: { text: "Grill " + id }, types: ["american_restaurant"] });
+      const pages = { 16000: ["new"], 32000: [], 50000: [] };
+      let calls = 0, fail = false;
+      globalThis.fetch = async (_, options) => {
+        calls++;
+        if (fail) return new Response("", { status: 503 });
+        const { radius } = JSON.parse(options.body).locationRestriction.circle;
+        return Response.json({ places: (radius === 8000 ? firstPage : pages[radius]).map(grill) });
+      };
+      const firstPage = Array.from({ length: 12 }, (_, i) => "a" + i);
+      const { fetchNearbyRestaurants } = await import("./server/places.ts");
+      const rounds = [];
+      for (const deck of ["places", "dishes"]) {
+        const search = { lat: 28, lng: -82, radius: 8000, meal: "dinner", when: null };
+        const { dishes } = await fetchNearbyRestaurants(28, -82, 8000, "dinner", null, undefined, deck);
+        const room = { mode: "dine-out", deck, round: 1, dishes, search, seenPlaces: new Set() };
+        rememberPlaces(room);
+        const next = async () => {
+          const before = calls;
+          const { dishes, repeat } = await dealNextRound(room, deck);
+          room.dishes = dishes;
+          rememberPlaces(room);
+          const photos = new Map();
+          for (const d of dishes) if (d.photoCredit) photos.set(d.image, (photos.get(d.image) ?? new Set()).add(d.placeId));
+          rounds.push({ deck, repeat, radius: search.radius, calls: calls - before, cards: cardCount(room),
+            places: [...new Set(dishes.map(d => d.placeId))],
+            sharedPhoto: [...photos.values()].some(p => p.size > 1), noImage: dishes.some(d => !d.image) });
+        };
+        await next();               // one new place
+        fail = true; await next();  // the search fails
+        fail = false; await next(); // nothing new
+        await next();               // nothing new, widest circle
+        await next();               // no need to search again
+      }
+      process.stdout.write(JSON.stringify(rounds));
+    `);
+    const rounds = JSON.parse(out);
+    assert.equal(rounds.length, 10);
+    for (const five of [rounds.slice(0, 5), rounds.slice(5)]) {
+      const [found, failed, ...nothing] = five;
+      assert.equal(found.repeat, false);
+      assert.equal(found.places[0], "new");
+      assert.equal(found.places.length, 10);
+      assert.deepEqual([failed.repeat, failed.radius, failed.places.length], [true, 16000, 13]);
+      assert.deepEqual(nothing.map((r: { radius: number; calls: number }) => [r.radius, r.calls]), [[32000, 1], [50000, 1], [50000, 0]]);
+      for (const round of nothing) assert.deepEqual([round.repeat, round.places.length], [true, 13]);
+      for (const round of five) {
+        assert.ok(round.cards >= round.places.length);
+        assert.equal(round.sharedPhoto, false);
+        assert.equal(round.noImage, false);
+      }
+    }
+  });
+
   it("deals no breakfast cards for an american_restaurant with no listed hours", () => {
     // A valid breakfast place keeps this a real room instead of a sample deck.
     const out = runFixture(`
