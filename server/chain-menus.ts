@@ -5,6 +5,7 @@
 // Off by default for launch. Spoonacular requires prior written permission
 // to cache menu results. A configured API key alone must never start lookups.
 
+import type { DishPhoto } from "./dish-photos";
 import type { Meal } from "../lib/food-data";
 
 const API_KEY = process.env.ENABLE_SPOONACULAR_MENUS === "true"
@@ -27,6 +28,8 @@ export interface ChainDish {
   breakfast: boolean;
   // When there is no sharp photo of the item, use ForkIt artwork.
   image: string | null;
+  // Our own list only: the credit for a licensed photo.
+  photo?: DishPhoto;
 }
 
 interface Candidate {

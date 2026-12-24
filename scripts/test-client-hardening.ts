@@ -80,6 +80,10 @@ describe("Dine Out artwork (#140)", () => {
     assert.equal(failed.photo, undefined);
     assert.equal(failed.illustration?.key, "bk-whopper");
     assert.match(failed.description, /AI illustration/);
+    // A photo of the chain's own item needs its credit on every screen.
+    const credited = { ...exact, photoCredit: { author: "Example", license: "CC BY", pageUrl: "https://example.org" } };
+    assert.equal(dishPhoto(credited), exact.image);
+    assert.doesNotMatch(dishImagePlan(credited).description ?? "", /AI illustration/);
     const example = {
       ...bk, menuSource: undefined, suggested: true, image: "/assets/dishes/pad-thai.jpg?v=1",
       photoCredit: { author: "Example", license: "CC BY", pageUrl: "https://example.org" },
@@ -142,6 +146,9 @@ describe("tab-scoped room recovery", () => {
     assert.equal(first.extractRoomCodeFromUrlPath("/swipe#abc234"), "ABC234");
     assert.equal(first.extractRoomCodeFromUrlPath("/join#bad!"), undefined);
     assert.equal(first.extractRoomCodeFromUrlPath("/join"), undefined);
+    assert.equal(first.shortAddress("918 E Bloomingdale Ave, Brandon, FL 33511, USA"), "918 E Bloomingdale Ave, Brandon");
+    assert.equal(first.shortAddress("1 High St, London SW1A 1AA, UK"), "1 High St, London SW1A 1AA, UK");
+    assert.equal(first.shortAddress(undefined), "");
     const seat = await first.getRoomIdentity("ABC123");
     first.rememberSwipes("ABC123", seat.memberId, 2, [
       { dish: { id: "r1", name: "Private meal" } as Dish, vote: "like" },
@@ -1254,7 +1261,7 @@ describe("fragment invite links (#1 room-code privacy & #2 branded domain)", () 
   it("puts the room code in the URL fragment and uses trusted branded invite origins only on production", async () => {
     const bundle = esbuild.buildSync({
       stdin: {
-        contents: 'export { joinLink } from "./lib/share-session"; export { resolveInviteBaseUrl } from "./shared/invite-url";',
+        contents: 'export { joinLink, shareSessionCode } from "./lib/share-session"; export { resolveInviteBaseUrl } from "./shared/invite-url";',
         resolveDir: process.cwd(),
       },
       bundle: true, platform: "node", format: "cjs", write: false, packages: "external",
@@ -1262,18 +1269,23 @@ describe("fragment invite links (#1 room-code privacy & #2 branded domain)", () 
     const mod = {
       exports: {} as {
         joinLink: (code: string, inviteOrigin?: string) => string;
+        shareSessionCode: (code: string, inviteOrigin?: string) => Promise<string>;
         resolveInviteBaseUrl: (apiUrl: string, candidateOrigin?: string) => string;
       },
     };
+    const shared: string[] = [];
     const prevDomain = process.env.EXPO_PUBLIC_DOMAIN;
     process.env.EXPO_PUBLIC_DOMAIN = "forkit-server-production.up.railway.app";
     try {
       const run = new Function("module", "require", bundle.outputFiles[0].text);
       run(mod, (name: string) => {
-        if (name === "react-native") return { Platform: { OS: "ios" }, Share: { share: async () => {} } };
+        if (name === "react-native") return { Platform: { OS: "ios" }, Share: { share: async (content: { message: string }) => { shared.push(content.message); } } };
         if (name === "expo/fetch") return { fetch: globalThis.fetch };
         throw Error("Unexpected dependency " + name);
       });
+      // Text after the link stops Messages from showing the picture.
+      await mod.exports.shareSessionCode("abc234", "https://play.forkit.seanzmc.com");
+      assert.match(shared[0], /ABC234\nhttps:\/\/play\.forkit\.seanzmc\.com\/join#ABC234$/);
       assert.equal(
         mod.exports.joinLink("abc234"),
         "https://forkit-server-production.up.railway.app/join#ABC234"

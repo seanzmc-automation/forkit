@@ -64,6 +64,7 @@ export function SessionPanel({
   // A 1.0.9 test build can still ask for an exact size.
   const short = !!expected && members < expected;
   const valid = /^[A-Z0-9]{4,8}$/.test(code.trim().toUpperCase());
+  const alone = shared && connected && session?.status === "swiping" && members === 1;
   const me = session?.members.find((m) => m.id === userId);
   function choose(who: "friend" | "group") {
     if (personalNames.length) setConfirm(who);
@@ -101,21 +102,21 @@ export function SessionPanel({
         </Text>
         {offline && !lost && <SheetButton label="Try again" primary onPress={onRetry} />}
       </>}
+      {!shared && canInvite && <Text style={s.label}>Who are you swiping with?</Text>}
       {canInvite ? <SheetButton
         ref={tourTarget}
         cue
         primary
         label={shared ? "Share invite" : "Invite one friend"}
+        detail={shared ? undefined : "Just the two of you. You match as soon as you agree."}
         onPress={() => choose("friend")}
         disabled={busy || (shared && !connected)}
       /> : <Text style={s.secondary}>Find places first to share a restaurant deck.</Text>}
       <View pointerEvents={tourTarget ? "none" : "auto"} aria-hidden={!!tourTarget}
         importantForAccessibility={tourTarget ? "no-hide-descendants" : "auto"} style={styles.fields}>
         {!shared && canInvite && !joining && (
-          <View style={styles.plan}>
-            <SheetButton label="Invite a group" onPress={() => choose("group")} disabled={busy} />
-            <Text style={s.secondary}>For three or more. The match waits until someone taps Everyone’s here.</Text>
-          </View>
+          <SheetButton label="Invite a group" detail="Three or more. The match waits until someone taps Everyone’s here."
+            onPress={() => choose("group")} disabled={busy} />
         )}
         {!shared &&
           (joining ? (
@@ -140,6 +141,12 @@ export function SessionPanel({
           ) : (
             <SheetButton label="Join with a code" onPress={() => setJoining(true)} disabled={busy} />
           ))}
+        {alone && !session.gathering && !short && (
+          <View style={styles.plan}>
+            <Text style={s.label}>No one has joined yet</Text>
+            <Text style={s.secondary}>Keep swiping. Your votes count when a friend joins.</Text>
+          </View>
+        )}
         {shared && connected && session?.status === "swiping" && (session.gathering || short ? (
           <View style={styles.plan}>
             <Text style={s.label}>{session.matchReady ? "You have a match!" : "Waiting for friends to join"}</Text>
