@@ -220,7 +220,7 @@ export async function fetchNearbyRestaurants(
   // the room already dealt.
   exclude?: Set<string>,
   clientKey = "global"
-): Promise<{ dishes: Dish[]; sample?: SampleReason }> {
+): Promise<{ dishes: Dish[]; sample?: SampleReason; partial?: true }> {
   if (!GOOGLE_API_KEY) {
     console.warn("No Google Places API key set, using fallback dishes");
     return { dishes: shuffleDishes(meal), sample: "lookup-failed" };
@@ -234,15 +234,18 @@ export async function fetchNearbyRestaurants(
   // Only a full page suggests there are more results inside this circle. A
   // breakfast page leaves fast food out, so it says nothing about that.
   // Count restaurants after menu selection, not dishes or raw Places hits.
-  const extra = popular.counts && (meal === "breakfast" || popular.counts.returned === PLACES_PAGE_SIZE) &&
-    popular.counts.kept < TARGET_RESTAURANTS && !deadline.aborted
+  const wantsMore = !!popular.counts && (meal === "breakfast" || popular.counts.returned === PLACES_PAGE_SIZE) &&
+    popular.counts.kept < TARGET_RESTAURANTS;
+  const extra = wantsMore && !deadline.aborted
     ? await searchBatch(search, clientKey, exclude, deadline, popular.dishes)
     : undefined;
   const extraDone = DINE_OUT_DIAGNOSTICS && extra ? performance.now() : 0;
   const dishes = extra ? popular.dishes.concat(extra.dishes) : popular.dishes;
-  const result = dishes.length
-    ? { dishes }
-    : { dishes: shuffleDishes(meal), sample: popular.sample };
+  const result = {
+    ...(dishes.length ? { dishes } : { dishes: shuffleDishes(meal), sample: popular.sample }),
+    // The fast-food search was needed but got no answer.
+    ...(wantsMore && !extra?.counts ? { partial: true as const } : {}),
+  };
   if (DINE_OUT_DIAGNOSTICS) {
     // Include queueing, filtering and menus in each phase. No query or room identifiers.
     console.info(JSON.stringify({
@@ -512,6 +515,8 @@ export interface RoundSearch {
   radius: number;
   meal: Meal;
   when: { day: number; minutes: number } | null;
+  // The widest circle has nothing left that this room hasn't seen.
+  exhausted?: boolean;
 }
 
 export interface RoundSession {
@@ -585,9 +590,8 @@ export async function dealNextRound(
   const search = session.search;
   if (search) {
     const radius = Math.min(search.radius * ROUND_RADIUS_GROWTH, MAX_RADIUS_METERS);
-    // Searching the widest circle again would only return places already dealt.
-    if (radius > search.radius) {
-      const { dishes, sample } = await fetchNearbyRestaurants(
+    if (!search.exhausted) {
+      const { dishes, sample, partial } = await fetchNearbyRestaurants(
         search.lat,
         search.lng,
         radius,
@@ -597,7 +601,10 @@ export async function dealNextRound(
         clientKey
       );
       // A search that never got an answer is tried again next round.
-      if (sample !== "busy" && sample !== "lookup-failed") search.radius = radius;
+      if (sample !== "busy" && sample !== "lookup-failed") {
+        search.radius = radius;
+        search.exhausted = !!sample && !partial && radius === MAX_RADIUS_METERS;
+      }
       // A sample result means nothing new was found (or the lookup failed):
       // keep the real places from before rather than switch to made-up ones.
       if (!sample && dishes.length > 0) {

@@ -1239,6 +1239,40 @@ describe("Dine Out discovery and artwork", () => {
     }
   });
 
+  it("keeps searching the widest circle until its fast food has been dealt too", () => {
+    const out = runFixture(`
+      const { dealNextRound, fetchNearbyRestaurants } = await import("./server/places.ts");
+      const { rememberPlaces } = await import("./server/sessions.ts");
+      const popular = Array.from({ length: 20 }, (_, i) => ({
+        id: "a" + i, displayName: { text: "Grill " + i }, types: ["american_restaurant"] }));
+      const chain = { id: "bk", displayName: { text: "Burger King" }, formattedAddress: "Tampa, FL, USA", types: ["fast_food_restaurant"] };
+      let calls = 0, fastFoodDown = true;
+      globalThis.fetch = async (_, options) => {
+        calls++;
+        if (!JSON.parse(options.body).includedTypes) return Response.json({ places: popular });
+        return fastFoodDown ? new Response("", { status: 503 }) : Response.json({ places: [chain] });
+      };
+      const search = { lat: 28, lng: -82, radius: 50000, meal: "dinner", when: null };
+      const { dishes } = await fetchNearbyRestaurants(28, -82, 50000, "dinner", null);
+      const room = { mode: "dine-out", deck: "places", round: 1, dishes, search, seenPlaces: new Set() };
+      rememberPlaces(room);
+      const rounds = [];
+      for (let i = 0; i < 4; i++) {
+        const before = calls;
+        const { dishes, repeat } = await dealNextRound(room);
+        room.dishes = dishes;
+        rememberPlaces(room);
+        rounds.push([repeat, dishes[0].placeId === "bk", calls - before]);
+        fastFoodDown = false;
+      }
+      process.stdout.write(JSON.stringify(rounds));
+    `);
+    // Fast food is down, then found, then has nothing new, then isn't asked.
+    assert.deepEqual(JSON.parse(out).map(([repeat, , calls]: [boolean, boolean, number]) => [repeat, calls]),
+      [[true, 2], [false, 2], [true, 2], [true, 0]]);
+    assert.equal(JSON.parse(out)[1][1], true);
+  });
+
   it("deals no breakfast cards for an american_restaurant with no listed hours", () => {
     // A valid breakfast place keeps this a real room instead of a sample deck.
     const out = runFixture(`
