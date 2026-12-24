@@ -76,7 +76,8 @@ describe("exact recipe selection", () => {
     assert.equal(selectedRecipes(["r1"], false)?.length, 1);
     for (const choice of [[], ["r1", "r1"], ["unknown"], [mine, mine], [{ ...mine, id: "r1" }],
       [{ ...mine, name: " " }], [{ ...mine, servings: "0" }], [{ ...mine, image: "https://example.org" }],
-      [{ ...mine, notes: { ingredients: [], steps: ["x".repeat(1201)] } }], Array(31).fill("r1")]) {
+      [{ ...mine, notes: { ingredients: [], steps: ["x".repeat(1201)] } }],
+      Array.from({ length: 51 }, (_, i) => "r" + (i + 1))]) {
       assert.equal(selectedRecipes(choice, true), undefined);
     }
   });

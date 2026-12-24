@@ -331,9 +331,10 @@ async function checkPlannedGroup() {
   const state = (await second.next("member_left")).session;
   assert.equal(state.expectedCount, 4);
   assert.equal(state.hostId, second.id);
-  second.send(vote);
+  const otherVote = { type: "swipe", dishId: other.dishes[0].id, vote: "like" };
+  second.send(otherVote);
   await expectCount(last, second.id, 1);
-  last.send(vote);
+  last.send(otherVote);
   await expectCount(second, last.id, 1);
   second.send(smaller);
   assert.equal((await second.next("match")).session.expectedCount, 3);
@@ -378,9 +379,10 @@ async function checkGatheringGroup() {
   const planned = await instantRoom({ mode: "cook-in", expectedCount: 6 });
   const first = await join(planned.code, "First", options);
   const other = await join(planned.code, "Other", options);
-  first.send(vote);
+  const plannedVote = { type: "swipe", dishId: planned.dishes[0].id, vote: "like" };
+  first.send(plannedVote);
   await expectCount(other, first.id, 1);
-  other.send(vote);
+  other.send(plannedVote);
   await expectCount(first, other.id, 1);
   other.send({ type: "set_gathering", gathering: false });
   assert.equal((await first.next("match")).session.expectedCount, null);

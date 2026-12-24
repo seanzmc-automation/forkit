@@ -6,6 +6,7 @@ import * as Haptics from "expo-haptics";
 import Colors from "@/constants/colors";
 import type { Dish } from "@/lib/food-data";
 import { recipeFor, recipeLine, shoppingListText } from "@/lib/recipes";
+import { openAppUpdate } from "@/lib/use-app-update";
 import { saveChoice } from "@/lib/recipe-library";
 import { useRecipes } from "@/lib/use-recipes";
 import { SheetButton, sheetStyles } from "./SwipeSheet";
@@ -32,7 +33,20 @@ export function RecipeDetails({ dish }: { dish: Dish }) {
   const [copy, setCopy] = useState("");
   const recipe = recipeFor(dish);
   const max = Math.max(baseServings ?? 0, dish.notes ? 99 : 12);
-  if (!recipe) return null;
+  if (!recipe) {
+    if (dish.mode === "cook-in" && !dish.notes) {
+      return (
+        <View style={styles.card}>
+          <Text style={styles.heading}>This recipe is newer than your app</Text>
+          <Text style={styles.stepsNote}>
+            Update ForkIt to change servings, tick off ingredients and share a shopping list.
+          </Text>
+          <SheetButton primary label="Update ForkIt" onPress={openAppUpdate} />
+        </View>
+      );
+    }
+    return null;
+  }
   const factor = baseServings && servings ? servings / baseServings : 1;
 
   const changeServings = (by: number) => {

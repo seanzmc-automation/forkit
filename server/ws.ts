@@ -20,6 +20,7 @@ import { dealDeck, finalRoundDishes, finalRoundReady, matchReady, mayVoteOn, rep
 import { isAllowedWebSocketOrigin, resolveAllowedOrigins, resolvePublicOrigin, type PublicOrigin } from "./origin";
 import { dealNextRound } from "./places";
 import { matchPushTarget } from "./push";
+import { recipeCardFor, recipeMessageFor, recipesKnown } from "./recipe-text";
 import {
   assignMemberAlias,
   broadcastSwipeCount,
@@ -33,6 +34,7 @@ import {
   reconnectTokensMatch,
   rememberMemberToken,
   rememberPlaces,
+  rememberRecipes,
   renewAway,
   rerollMemberAlias,
   sessions,
@@ -179,12 +181,12 @@ export function attachWebSocket(
           }
           if (session.status === "matched") {
             ws.send(
-              JSON.stringify({
+              JSON.stringify(recipeMessageFor({
                 type: "match",
                 replayed: true,
                 session: getSessionState(session),
                 dish: session.matchedDish,
-              })
+              }, recipesKnown(msg.recipeCount)))
             );
             return;
           }
@@ -231,7 +233,8 @@ export function attachWebSocket(
           memberId = msg.userId;
           sessionCode = session.code;
           session.lastActive = Date.now();
-          const target = matchPushTarget(msg.pushToken, msg.matchChannel);
+          const known = recipesKnown(msg.recipeCount);
+          const target = matchPushTarget(msg.pushToken, msg.matchChannel, known);
           if (target) session.pushTokens.set(memberId, target);
 
           clearTimeout(existing?.awayTimer);
@@ -270,6 +273,7 @@ export function attachWebSocket(
             supportsSwipeCounts: msg.supportsSwipeCounts === true,
             supportsMenuDeck: msg.supportsMenuDeck === true,
             supportsGathering: msg.supportsGathering === true,
+            recipesKnown: known,
             swipes,
             reconnectToken,
           });
@@ -284,7 +288,10 @@ export function attachWebSocket(
             JSON.stringify({
               type: "joined",
               session: getSessionState(session),
-              dishes: encodeDeck(session.dishes, msg.supportsMenuDeck === true),
+              dishes: encodeDeck(
+                session.dishes.map((dish) => recipeCardFor(dish, known)),
+                msg.supportsMenuDeck === true
+              ),
               isHost: session.hostId === memberId,
               inviteOrigin: publicOrigin.origin,
             })
@@ -417,6 +424,7 @@ export function attachWebSocket(
               if (sessions.get(session.code) !== session || session.status !== "swiping") return;
               startRound(dishes, repeat);
               rememberPlaces(session);
+              rememberRecipes(session);
             });
         } else if (msg.type === "reroll_alias") {
           const session = sessions.get(sessionCode);
@@ -435,8 +443,9 @@ export function attachWebSocket(
           // Sent after join, once the device has a token (it can take a
           // while on iOS, or wait on the permission prompt).
           const session = sessions.get(sessionCode);
-          const target = matchPushTarget(msg.pushToken, msg.matchChannel);
-          if (session && memberId && session.members.get(memberId)?.ws === ws && target) {
+          const member = session?.members.get(memberId);
+          const target = matchPushTarget(msg.pushToken, msg.matchChannel, member?.recipesKnown);
+          if (session && member?.ws === ws && target) {
             session.pushTokens.set(memberId, target);
           }
         } else if (msg.type === "ping") {
