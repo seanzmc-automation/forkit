@@ -27,8 +27,9 @@ import { SheetButton, SwipeSheet, sheetStyles } from "./SwipeSheet";
 import { SwipeCoach, type SwipeCue } from "./SwipeCoach";
 import { LikedList, SwipeReview } from "./SwipeReview";
 import { dineRequest, preferredDineSettings, rememberDineSettings, type DineSettings } from "@/lib/dine-out";
-import { mealForTime, shuffleDishes, shuffleRecipes, type Dish, type SessionMode } from "@/lib/food-data";
+import { drawRecipeDeck, mealForTime, shuffleDishes, shuffleRecipes, type Dish, type SessionMode } from "@/lib/food-data";
 import { getRoomIdentity, type RoomIdentity } from "@/lib/member-id";
+import { recipeFor } from "@/lib/recipes";
 import { RecipeSafety } from "./RecipeSafety";
 import { getMatchPushRegistration, watchLiveRoom } from "@/lib/push";
 import { flushPendingLeaves, useOverdueLeaveCount } from "@/lib/pending-leaves";
@@ -58,6 +59,7 @@ import {
   type SwipeRoomTransition,
 } from "@/lib/swipe-deck-reducer";
 import { useSwipeRoom } from "@/lib/use-swipe-room";
+import { useAppUpdate } from "@/lib/use-app-update";
 import type { SessionState, WsMessage } from "@/lib/websocket";
 
 type Panel = "recipes" | "friends" | "settings" | "round" | "switch" | "leave" | "likes" | "history" | "detail" | "sample" | null;
@@ -80,7 +82,7 @@ function cardPrefix(deck: DeckState, practice: boolean) {
   return (practice ? "practice-" : "") + (deck.mode === "dine-out" ? `${deck.code}-${deck.round}-` : `cook-${deck.round}-`);
 }
 function cookDeck(): DeckState {
-  return { mode: "cook-in", dishes: shuffleRecipes(), history: [], dishIndex: 0, shared: false, round: 1 };
+  return { mode: "cook-in", dishes: drawRecipeDeck(), history: [], dishIndex: 0, shared: false, round: 1 };
 }
 function resolveUserId(identity: (RoomIdentity & { code: string }) | null, code?: string): string {
   const normalized = code?.toUpperCase();
@@ -131,6 +133,7 @@ export function SwipeScreen({
   const [showHint, setShowHint] = useState(true);
   const overdueLeaves = useOverdueLeaveCount();
   const muted = useSoundsMuted();
+  const appUpdate = useAppUpdate(!tour);
   const [soundToast, setSoundToast] = useState<{ id: number; muted: boolean } | null>(null);
   const [touched, setTouched] = useState(0);
   const soloSwipes = useRef(0);
@@ -834,6 +837,22 @@ export function SwipeScreen({
             <SheetButton primary label="Everyone’s here" disabled={!connected} onPress={everyoneHere} />
           </View>
         )}
+        {current && !tour && !panel && !!appUpdate.update && (
+          <View style={s.context}>
+            <Text style={s.hint}>{appUpdate.update.message}</Text>
+            <Pressable accessibilityRole="link" style={s.quiet} onPress={appUpdate.openUpdate}>
+              <Text style={s.link}>Update</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss update notice"
+              style={s.quiet}
+              onPress={appUpdate.dismiss}
+            >
+              <Text style={s.hint}>Later</Text>
+            </Pressable>
+          </View>
+        )}
         <View ref={current && tour?.step === "swipe" ? target : undefined} collapsable={false} style={s.stack}
           pointerEvents={practiceCard ? "auto" : "none"} aria-hidden={!practiceCard} importantForAccessibility={practiceCard ? "auto" : "no-hide-descendants"}>
           {front && (!current || canVote || outgoing) ? (
@@ -1174,7 +1193,9 @@ export function SwipeScreen({
               {!tour && deck.shared && deck.code && detail.notes && (
                 <RecipeSafety key={detail.id} code={deck.code} dishes={[detail]} onBlock={leaveBlockedRoom} />
               )}
-              {fontScale > 1.4 && !detail.notes && <>
+              {/* A recipe newer than this app arrives written out in its description. */}
+              {!recipeFor(detail) && <Text style={sheetStyles.secondary}>{detail.description}</Text>}
+              {fontScale > 1.4 && !detail.notes && !!recipeFor(detail) && <>
                 <Text style={sheetStyles.label}>{[detail.cuisine, detail.cookTime, detail.difficulty, detail.price && "~" + detail.price + "/serving"].filter(Boolean).join(" · ")}</Text>
                 <Text style={sheetStyles.secondary}>{detail.description}</Text>
               </>}

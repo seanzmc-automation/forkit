@@ -5,7 +5,7 @@ import { recipePublisher } from "./recipe-safety";
 import { RECIPE_TERMS } from "../shared/recipe-safety";
 import { loadRecipes } from "./use-recipes";
 import { apiRequest } from "./query-client";
-import type { Dish } from "./food-data";
+import { RECIPES, type Dish } from "./food-data";
 import type { SessionState } from "./websocket";
 import type { DeckState } from "./swipe-deck-reducer";
 
@@ -16,7 +16,7 @@ const CREATE_TIMEOUT_MS = 30_000;
 
 export async function createDeck(body: object): Promise<CreatedRoom> {
   const room = await apiRequest<Omit<CreatedRoom, "dishes"> & { dishes?: WireDeck }>(
-    "POST", "/api/sessions", { ...body, swipeFirst: true, supportsMenuDeck: true }, CREATE_TIMEOUT_MS);
+    "POST", "/api/sessions", { ...body, swipeFirst: true, supportsMenuDeck: true, recipeCount: RECIPES.length }, CREATE_TIMEOUT_MS);
   const dishes = room.dishes && decodeDeck(room.dishes);
   if (room.session?.status !== "swiping" || !dishes?.length)
     throw new Error("This server couldn’t open your deck. Try again shortly.");

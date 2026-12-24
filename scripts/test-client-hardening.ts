@@ -93,6 +93,23 @@ describe("Dine Out artwork (#140)", () => {
     assert.equal(dishImagePlan(example, example.image).photo, undefined);
     assert.equal(dishImagePlan(example, example.image).illustration, undefined);
   });
+
+  it("allows non-Unsplash recipe photos only with a valid credit and blocks Places hosts", () => {
+    const recipe = { ...bk, placeId: undefined, menuSource: undefined, mode: "cook-in" as const };
+    const credit = { author: "Jane Doe", source: "Pexels", license: "Pexels License", pageUrl: "https://www.pexels.com/photo/1/" };
+    const pexels = { ...recipe, image: "https://images.pexels.com/photos/1/dish.jpeg", photoCredit: credit };
+    assert.equal(dishPhoto(pexels), pexels.image);
+    assert.equal(dishPhoto({ ...pexels, photoCredit: undefined }), undefined);
+    assert.equal(dishPhoto({ ...pexels, photoCredit: { ...credit, author: " " } }), undefined);
+    assert.equal(dishPhoto({ ...pexels, photoCredit: { ...credit, license: "" } }), undefined);
+    assert.equal(dishPhoto({ ...pexels, photoCredit: { ...credit, pageUrl: "javascript:alert(1)" } }), undefined);
+    assert.equal(dishPhoto({ ...recipe, image: "http://images.pexels.com/photos/1/dish.jpeg", photoCredit: credit }), undefined);
+    assert.equal(dishPhoto({ ...recipe, image: "https://lh3.googleusercontent.com/p/photo", photoCredit: credit }), undefined);
+    assert.equal(dishPhoto({ ...recipe, image: "https://places.googleapis.com/v1/media", photoCredit: credit }), undefined);
+    assert.equal(dishPhoto({ ...recipe, image: "/assets/dishes/../images/icon.png", photoCredit: credit }), undefined);
+    assert.equal(dishPhoto({ ...recipe, image: "/assets/dishes/moussaka.jpg?v=1932d63f9b", photoCredit: { author: "Robert", license: "CC BY-SA 2.5" } }), "/assets/dishes/moussaka.jpg?v=1932d63f9b");
+    assert.equal(dishPhoto({ ...bk, image: "https://images.pexels.com/photos/1/dish.jpeg", photoCredit: credit }), undefined);
+  });
 });
 const { renderToStaticMarkup } = nodeRequire("react-dom/server") as {
   renderToStaticMarkup: (element: React.ReactElement) => string;

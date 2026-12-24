@@ -7,6 +7,7 @@
 
 import { matchPlaceReference, type Dish, type Meal, type SampleReason } from "../lib/food-data";
 import { BELL_CHANNEL, MATCH_SOUND_FILE, type MatchChannel } from "../shared/match-sound";
+import { recipeCardFor, recipesKnown } from "./recipe-text";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const EXPO_ACCESS_TOKEN = process.env.EXPO_ACCESS_TOKEN || "";
@@ -15,11 +16,11 @@ const MAX_DATA_BYTES = 3000;
 
 const TOKEN_PATTERN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,100}\]$/;
 
-export type PushTarget = { token: string; matchChannel?: MatchChannel };
+export type PushTarget = { token: string; matchChannel?: MatchChannel; known?: number };
 
-export function matchPushTarget(token: unknown, channel: unknown): PushTarget | undefined {
+export function matchPushTarget(token: unknown, channel: unknown, known?: number): PushTarget | undefined {
   if (typeof token !== "string" || !TOKEN_PATTERN.test(token)) return;
-  return { token, matchChannel: channel === "default" || channel === BELL_CHANNEL ? channel : undefined };
+  return { token, matchChannel: channel === "default" || channel === BELL_CHANNEL ? channel : undefined, known };
 }
 
 const MEAL_TITLE: Record<Meal, string> = {
@@ -44,7 +45,7 @@ function matchText(dish: Dish, meal: Meal): { title: string; body: string } {
 // understand the small dish object carried in the notification.
 function dishForPayload(dish: Dish): Partial<Dish> {
   if (dish.placeId) return matchPlaceReference(dish.placeId);
-  const fits = (d: Partial<Dish>) => JSON.stringify(d).length <= MAX_DATA_BYTES;
+  const fits = (d: Partial<Dish>) => Buffer.byteLength(JSON.stringify(d)) <= MAX_DATA_BYTES;
   if (fits(dish)) return dish;
   const { phone: _phone, website: _website, ...rest } = dish;
   const trimmed: Partial<Dish> = { ...rest, description: dish.description.slice(0, 140) };
@@ -93,7 +94,7 @@ export async function sendMatchPush(
   for (const target of targets) recipients.set(target.token, target);
   if (!recipients.size) return;
   const { title, body } = matchText(dish, meal);
-  const messages = [...recipients.values()].map(({ token, matchChannel }) => ({
+  const messages = [...recipients.values()].map(({ token, matchChannel, known }) => ({
     to: token,
     title,
     body,
@@ -102,7 +103,7 @@ export async function sendMatchPush(
     channelId: matchChannel ?? "default",
     // sample lets the match screen say why a sample room's places are made up.
     data: dish.notes ? { type: "match", code, reopen: true }
-      : { type: "match", code, meal, sample, dish: dishForPayload(dish) },
+      : { type: "match", code, meal, sample, dish: dishForPayload(recipeCardFor(dish, recipesKnown(known))) },
   }));
   try {
     const res = await fetch(EXPO_PUSH_URL, {

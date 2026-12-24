@@ -1,4 +1,4 @@
-import { RECIPES, type Dish } from "../lib/food-data";
+import { COOK_IN_DECK_SIZE, RECIPES, type Dish } from "../lib/food-data";
 
 // Keep only editable fields on disk and on the request. A string means
 // a canonical catalog ID. It can never supply a different name or image.
@@ -9,7 +9,11 @@ export interface PersonalRecipe {
   notes: NonNullable<Dish["notes"]>;
 }
 export type RecipeChoice = string | PersonalRecipe;
+// Max recipes a user can select or store in one collection in My Recipes.
 export const MAX_CHOICES = 30;
+// Mixing personal picks with the base Cook In deck adds them on top of the
+// session cap, up to MAX_DECK_SIZE (still bounded by the 24,000-char JSON cap).
+export const MAX_DECK_SIZE = COOK_IN_DECK_SIZE + MAX_CHOICES;
 export const MAX_RECIPE_NAME = 80;
 const builtIn = new Map(RECIPES.map(dish => [dish.id, dish]));
 
@@ -53,7 +57,7 @@ export function recipeCard(choice: unknown): Dish | undefined {
 // This cap fits inside the existing 100 KiB JSON limit even at three bytes
 // per UTF-16 code unit. Never substitute a different recipe or pad the deck.
 export function selectedRecipes(raw: unknown, sharePersonal: boolean): Dish[] | undefined {
-  if (!Array.isArray(raw) || !raw.length || raw.length > MAX_CHOICES || JSON.stringify(raw).length > 24000) return;
+  if (!Array.isArray(raw) || !raw.length || raw.length > MAX_DECK_SIZE || JSON.stringify(raw).length > 24000) return;
   const cards: Dish[] = [];
   for (const entry of raw) {
     const dish = recipeCard(entry);

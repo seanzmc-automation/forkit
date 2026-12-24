@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { getWsUrl, readRoomMessage, type WsMessage } from "./websocket";
+import { RECIPES } from "./food-data";
 import { clearRoomIdentity } from "./member-id";
 import { recipeJoinOptions } from "./recipe-safety";
 import { flushPendingLeaves, queuePendingLeave } from "./pending-leaves";
@@ -84,6 +85,7 @@ export function useSwipeRoom(
             supportsSwipeCounts: true,
             supportsMenuDeck: true,
             supportsGathering: true,
+            recipeCount: RECIPES.length,
             // Omit the old personal-recipe flag so a rolled-back server that
             // cannot check blocks refuses this deck before sending any text.
             ...safety,
