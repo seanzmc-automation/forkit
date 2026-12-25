@@ -255,7 +255,7 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
                     <View style={styles.restaurantIcon}>
                       <Ionicons name="restaurant" size={16} color={Colors.accent} />
                     </View>
-                    <Text style={styles.restaurantName}>{dish.restaurant}</Text>
+                    <Text maxFontSizeMultiplier={1.6} style={styles.restaurantName}>{dish.restaurant}</Text>
                   </View>
                   <Text style={styles.likedDish}>{dish.name}</Text>
                   <SuggestedDishLabel dish={dish} photoShown={photoShown} />

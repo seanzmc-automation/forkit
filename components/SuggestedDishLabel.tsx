@@ -46,6 +46,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   text: {
+    flexShrink: 1,
     fontSize: 12,
     fontFamily: "Poppins_500Medium",
     color: Colors.accentGold,
