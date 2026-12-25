@@ -7,6 +7,7 @@ import {
   Pressable,
   StyleSheet,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { Text } from "@/components/Reading";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -109,6 +110,8 @@ function Action({
   onPress: () => void;
   primary?: boolean;
 }) {
+  // Two columns would split words like "Directions" at large text sizes.
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable
       onPress={onPress}
@@ -116,6 +119,7 @@ function Action({
       accessibilityLabel={label}
       style={({ pressed }) => [
         styles.action,
+        fontScale > 1.4 && styles.actionWide,
         primary && styles.actionPrimary,
         { opacity: pressed ? 0.8 : 1 },
       ]}
@@ -148,16 +152,22 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     paddingVertical: 14,
+    paddingHorizontal: 8,
     borderRadius: 14,
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
+  },
+  actionWide: {
+    flexBasis: "100%",
   },
   actionPrimary: {
     backgroundColor: Colors.accent,
     borderColor: Colors.accent,
   },
   actionText: {
+    flexShrink: 1,
+    textAlign: "center",
     fontSize: 15,
     fontFamily: "Poppins_600SemiBold",
     color: Colors.text,

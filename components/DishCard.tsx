@@ -66,13 +66,31 @@ export function DishCard({
   // Keep the name and source visible on short cards. Full details are
   // always available in a scrolling sheet at the user's reading size.
   const short = size.height > 0 && size.height < (tablet ? 530 : 420);
-  const summary = fontScale > 1.4 && (short || !tablet);
-  const dining = dish.mode === "dine-out";
-  // Real restaurant cards can omit mode. Only Cook In opens a recipe.
-  const detailsLabel = dish.mode === "cook-in" ? "View recipe" : count > 1 || summary ? "Details" : "View details";
   // Leave room for a full word in the wide Poppins headline. Allow a
   // third line for longer recipe titles when they're the card's focus.
   const titleScale = Math.min(short ? 1.45 : 1.95, Math.max(1.2, size.width / (tablet ? 276 : 214)));
+  // Drop secondary lines when the text would reach the controls above it: first
+  // the description and price, then the address or recipe facts. Keep the
+  // level while flipping dishes so the card doesn't jump between layouts.
+  const arrow = tablet ? 48 : 36;
+  const arrowMin = tablet ? 76 : 68;
+  const textMin = count > 1 ? arrowMin + arrow + 4 : tablet ? 74 : 60;
+  const fitKey = `${size.width}x${size.height}@${fontScale}`;
+  const [fit, setFit] = useState({ key: "", level: 0 });
+  const [measured, setMeasured] = useState({ key: "", height: 0 });
+  const level = Math.max(fontScale > 1.4 && (short || !tablet) ? 1 : 0, fit.key === fitKey ? fit.level : 0);
+  const summary = level > 0;
+  const textTop = size.height - measured.height + (tablet ? 28 : 20);
+  const arrowTop = Math.max(arrowMin, Math.min(size.height * 0.32, textTop - arrow - 4));
+  // The first text layout can run before the card's size is known. Remount the
+  // text when its layout inputs change, so only a current measurement counts.
+  const textKey = `${fitKey}:${level}`;
+  if (size.height > 0 && measured.key === textKey && textTop < textMin && level < 2) {
+    setFit({ key: fitKey, level: level + 1 });
+  }
+  const dining = dish.mode === "dine-out";
+  // Real restaurant cards can omit mode. Only Cook In opens a recipe.
+  const detailsLabel = dish.mode === "cook-in" ? "View recipe" : count > 1 || summary ? "Details" : "View details";
   const { pan, cardStyle, likeStyle, passStyle, outlineStyle, swipe, nudge } = useDishCardMotion(
     size.width, size.height, isTop, reveal,
     direction => onSwipe?.(direction, dish) ?? false,
@@ -140,10 +158,10 @@ export function DishCard({
         </View>
       )}
       {count > 1 && showHint && !summary && (
-        <View style={[styles.dishHintWrap, tablet && styles.tabletHint]} pointerEvents="none">
+        <View style={[styles.dishHintWrap, tablet && styles.tabletHint, { top: arrowTop }]} pointerEvents="none">
           <Animated.View style={[styles.dishHint, hintStyle]}>
             <Ionicons name="hand-left-outline" size={16} color={Colors.onAccent} />
-            <Text style={styles.dishHintText} numberOfLines={1}>
+            <Text style={styles.dishHintText} maxFontSizeMultiplier={1.35} numberOfLines={1}>
               Tap for more dishes
             </Text>
           </Animated.View>
@@ -170,7 +188,8 @@ export function DishCard({
 
       {/* Reading order: where (restaurant), what (dish), what it is, then
           the details. Cook-in recipes have no restaurant, so the dish leads. */}
-      <View style={[styles.cardContent, tablet && styles.tabletContent]}>
+      <View key={textKey} style={[styles.cardContent, tablet && styles.tabletContent]}
+        onLayout={({ nativeEvent }) => setMeasured({ key: textKey, height: nativeEvent.layout.height })}>
         {/* Anchor the shading to the actual text height, including wrapped titles. */}
         {!photoShown && (
           <LinearGradient
@@ -197,7 +216,7 @@ export function DishCard({
         )}
         <GroundedSource dish={dish} />
         {dish.mode === "cook-in" ? (
-          (!summary || (!short && size.height >= 460)) && <View style={styles.recipeMeta}>
+          level < 2 && (!summary || (!short && size.height >= 460)) && <View style={styles.recipeMeta}>
             {!!dish.cookTime && (
               <View style={styles.recipeMetaChip}>
                 <Ionicons name="time-outline" size={tablet ? 16 : 12} color={Colors.accentGold} />
@@ -218,7 +237,7 @@ export function DishCard({
             )}
           </View>
         ) : (
-          !!dish.address && dish.address !== dish.restaurant && (
+          level < 2 && !!dish.address && dish.address !== dish.restaurant && (
             <View style={styles.addressRow}>
               <Ionicons name="location-outline" size={13} color="rgba(255,255,255,0.6)" />
               <Text style={styles.addressLine} numberOfLines={1}>{dish.address}</Text>
@@ -278,7 +297,7 @@ export function DishCard({
           <Pressable key={delta} accessibilityRole="button" accessibilityLabel={delta < 0 ? "Previous dish" : "Next dish"}
             accessibilityHint={`${dish.name}, ${index + 1} of ${count} at ${dish.restaurant}`}
             hitSlop={6} onPress={() => stepDish(delta)}
-            style={[styles.dishArrow, tablet && styles.tabletArrow, delta < 0 ? styles.dishArrowLeft : styles.dishArrowRight]}>
+            style={[styles.dishArrow, tablet && styles.tabletArrow, delta < 0 ? styles.dishArrowLeft : styles.dishArrowRight, { top: arrowTop }]}>
             <Ionicons name={delta < 0 ? "chevron-back" : "chevron-forward"} size={tablet ? 28 : 22} color="#fff" />
           </Pressable>
         ))}
@@ -351,7 +370,6 @@ const styles = StyleSheet.create({
   },
   dishArrow: {
     position: "absolute",
-    top: "32%",
     width: 36,
     height: 36,
     borderRadius: 18,
@@ -367,7 +385,6 @@ const styles = StyleSheet.create({
   },
   dishHintWrap: {
     position: "absolute",
-    top: "32%",
     left: 52,
     right: 52,
     height: 36,
