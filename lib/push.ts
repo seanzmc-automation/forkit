@@ -71,7 +71,7 @@ async function androidMatchChannel(n: typeof NotificationsModule): Promise<Match
   const previous = await n.getNotificationChannelAsync(BELL_CHANNEL) ?? await n.getNotificationChannelAsync("default");
   const previousId = previous?.id === BELL_CHANNEL ? BELL_CHANNEL : "default";
   if (previous) {
-    if (previous.importance !== n.AndroidImportance.HIGH || !previous.sound) return previousId;
+    if (previous.bypassDnd || previous.importance !== n.AndroidImportance.HIGH || !previous.sound) return previousId;
     if (previous.sound === "custom") {
       // Expo can't distinguish our bell from a ringtone selected in Settings.
       const inspector = requireOptionalNativeModule<{ usesBundledBell(id: string): Promise<boolean> }>("ForkItMatchChannel");

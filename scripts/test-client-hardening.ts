@@ -1421,7 +1421,7 @@ describe("match chime registration", () => {
   const high = 6;
   const token = "ExpoPushToken[registration01]";
   const stock = {
-    id: "default", importance: high, sound: "default", showBadge: false,
+    id: "default", importance: high, sound: "default", showBadge: false, bypassDnd: false,
     enableVibrate: true, vibrationPattern: [0, 200], lockscreenVisibility: 0,
   };
 
@@ -1488,6 +1488,17 @@ describe("match chime registration", () => {
         assert.equal(created[0].showBadge, false);
         assert.equal(created[0].lockscreenVisibility, undefined);
       }
+    }
+  });
+
+  it("keeps the previous channel when it overrides Do Not Disturb", async () => {
+    for (const channel of [
+      { ...stock, id: bell, sound: "custom", bypassDnd: true },
+      { ...stock, bypassDnd: true },
+    ]) {
+      const { registration, created } = await register({ channel, appBell: true });
+      assert.equal(registration?.matchChannel, channel.id);
+      assert.deepEqual(created, []);
     }
   });
 
