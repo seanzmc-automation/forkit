@@ -16,7 +16,7 @@ rights to use the change, and the owner may instead re-implement the idea.
 
 ## Flow
 
-1. Keep `~/Projects/Fork-it` on clean `main`. Use an isolated task worktree or clone from `origin/main` and a new branch that belongs to the task. Reuse an existing task worktree when available. Follow [the checkout and cleanup rules](CLAUDE.md#rules-for-every-coding-agent).
+1. Keep `~/Projects/Fork-it` on clean `main`. Use an isolated task worktree from `origin/main` and a new branch that belongs to the task. Reuse an existing task worktree when available. Follow [the checkout and cleanup rules](CLAUDE.md#rules-for-every-coding-agent).
    ```bash
    cd ~/Projects/Fork-it && git fetch origin
    git worktree add ../forkit-<short-name> -b <type>/<short-name> origin/main   # e.g. fix/join-validation
@@ -28,7 +28,7 @@ rights to use the change, and the owner may instead re-implement the idea.
    npm run lint
    npm run test:unit
    ```
-4. Agents follow the [robot publishing rule](CLAUDE.md#rules-for-every-coding-agent) from a linked task worktree. Push only your task branch, open a PR to `main` and fill in the PR template.
+4. Agents follow the [robot publishing rule](CLAUDE.md#rules-for-every-coding-agent) from a linked task worktree. Push only your task branch, open a PR to `main` and fill in every section of the [PR template](.github/pull_request_template.md). `robot gh pr create` does not load it for you.
 5. Wait for [CI](.github/workflows/ci.yml) to pass on the current head. Follow the [review workflow](docs/workflow.md#before-merge) and record [verification evidence](docs/verification.md) for each finding before recommending a merge.
 6. Squash-merge when authorized. Railway deploys the services whose watched inputs changed. Production mobile builds and OTA updates have [separate triggers](docs/release.md#keeping-every-part-current).
 

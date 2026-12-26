@@ -4,8 +4,10 @@ ForkIt is a group food-decision app. Members join a room by six-character code a
 
 ## Rules for every coding agent
 
-- Keep `~/Projects/Fork-it` on clean `main` for local sync, Metro and the server. Use a task worktree or clone. Push only to a branch you created for this task. All changes go through a [PR to main](CONTRIBUTING.md).
+- Keep `~/Projects/Fork-it` on clean `main` for local sync, Metro and the server. Use a task worktree linked to that checkout; `robot` refuses separate clones. Push only to a branch you created for this task. All changes go through a [PR to main](CONTRIBUTING.md).
 - **Publish through `~/.local/bin/robot`.** It uses a separate GitHub account with read-only access to this repo. Commit with `robot git commit -m "<message>"`, push with `robot git push agent-fork HEAD` and open the PR with `robot gh pr create --base main --head seanzmc-automation:<branch> --title "<title>" --body "<body>"`. If `robot` is missing, fails or refuses, keep the work, stop and tell the user. Never publish through another login, connector or browser instead.
+- `robot` accepts only a fixed set of commands and refuses extra flags. After opening a PR, use `robot git fetch origin` then `robot git merge origin/main` to update the branch, `robot gh pr edit <number> --body "<body>"` to update the description and `robot gh pr checks <number> --watch` to follow checks. It cannot comment, add labels, merge PRs or delete branches.
+- `--body` replaces GitHub's PR template. Build the body from [the template](.github/pull_request_template.md): keep every heading, tick only what applies and record each review finding's outcome there.
 - PRs already open from branches in `seanzmc/forkit` keep their current route until they merge or close. All new work uses `robot`.
 - Merges, labels, tags, workflow runs, review-thread resolution and repo settings stay with the owner. Use the owner's login for one of these only when the user asks for that exact action in the current chat.
 - After opening or updating a PR, wait for all required checks on the current head commit and report the results before finishing. If a run needs approval, stop and tell the user. After 20 minutes, report the status and stop.
@@ -20,7 +22,7 @@ ForkIt is a group food-decision app. Members join a room by six-character code a
 ### Review findings and merge readiness
 
 - Follow the [review checklist](AGENTS.md#review-guidelines) and [workflow](docs/workflow.md). Reviews and audits are read-only. The implementation owner carries each finding and accepted requirement through to its outcome in the PR or task report.
-- Require [evidence for the current revision](docs/verification.md) before closing a finding. Leave a thread open if evidence or authority to resolve it is missing. An open P0 or P1, any unresolved review thread or a required check that has not passed blocks a merge recommendation and the merge itself.
+- Require [evidence for the current revision](docs/verification.md) before closing a finding. Codex does not review later pushes automatically, so [account for commits added after its review](docs/workflow.md#before-merge). Leave a thread open if evidence or authority to resolve it is missing. An open P0 or P1, any unresolved review thread or a required check that has not passed blocks a merge recommendation and the merge itself.
 - Bring meaningful architecture, behavior, security or release tradeoffs to the project owner before editing. Consult [standing decisions](docs/decisions.md) before reopening a settled question. Merge and release still require explicit authorization.
 
 ## Commands
