@@ -53,6 +53,9 @@ npm run test:unit
 - [docs/architecture.md](docs/architecture.md): how the app and server work
 - [docs/environment.md](docs/environment.md): environment variables
 - [docs/release.md](docs/release.md): deploys, store builds and keeping everything in sync
+- [docs/workflow.md](docs/workflow.md): tracking review findings, handoffs, remediation and merge readiness
+- [docs/verification.md](docs/verification.md): evidence needed to verify findings, changes and releases
+- [docs/decisions.md](docs/decisions.md): standing decisions and accepted risks that guide later tasks
 - [CHANGELOG.md](CHANGELOG.md): archived store release notes by version
 - [Store listings](store/README.md) and [media sources](MEDIA.md) for the 1.0.9 draft
 - [SECURITY.md](SECURITY.md): how to report security or privacy issues privately
