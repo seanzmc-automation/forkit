@@ -30,7 +30,7 @@ Review listing changes with the app in one PR. Preserve every `PREVIEWS` entry, 
 
 ## Screenshots
 
-These are local Expo Go drafts from app revision `2de079d` on December 12, 2026. Each folder uses its own display. No native release was built. The iPad status strip above the app was neutralized to exclude Expo Go. Use opaque PNGs in filename order. Confirm every screen against the standalone build, including the Duo toolbar, all four iPad orientations and portrait phone behavior.
+The four Apple sets were taken December 25, 2026 from a local Release simulator build of `258cf2e`, the commit behind iOS build 37. Each set was captured on its own simulator, with a local room server and sample restaurants. The Google Play images are still Expo Go drafts from revision `2de079d` on December 12, 2026, and predate the question mark and the current Friends sheet. Retake them before the next Play listing update. Use opaque PNGs in filename order.
 
 Leave the launch splash out of the store galleries. Apple guideline 2.3.3 says screenshots must show the app in use, not merely the splash screen, and Google Play asks for screenshots of the actual in-app experience. Mention a new splash in the release notes instead.
 
@@ -50,7 +50,7 @@ Stage the files below from the matching 1.0.9 draft in the private library under
 
 Run [`node store/check-media.js`](check-media.js) locally with `ffprobe` available. It checks the five screenshot sets, both Play graphics and the four configured Apple previews against this draft. A fresh clone will report missing private files until you stage them. Loading the metadata config alone only lists their paths. The check reads local files and never calls a store.
 
-The December 12 draft predates the question mark on the swipe screen. Compare each screenshot, preview and poster with the signed candidate, especially Friends, the tutorial and the Duo toolbar. Retake outdated views and check the Play feature graphic. A passing file check cannot verify the UI or the live store inventory.
+The December 12 previews, posters, Play images and feature graphic predate the question mark on the swipe screen. Compare each with the signed candidate, especially Friends, the tutorial and the Duo toolbar, and retake outdated views. A passing file check cannot verify the UI or the live store inventory.
 
 | Screenshot set | Preview type | File | Video |
 | --- | --- | --- | --- |

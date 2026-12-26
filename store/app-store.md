@@ -37,7 +37,7 @@ are off in production; if either is turned on, update this answer first.
 
 ## Version 1.0.9
 
-Hold the listing and TestFlight text for the candidate with recipe safety controls and verified browser voting. Build 31 predates those controls.
+Written for iOS build 37 (commit `258cf2e`, uploaded December 25, 2026) or later. Earlier 1.0.9 builds lack some of the features named here.
 
 **Promotional text** [135 / 170] — editable any time without a new build.
 
@@ -107,16 +107,18 @@ https://forkit.seanzmc.com/privacy
 2026 <legal name of the Apple developer account holder>
 ```
 
-**What's New** [586 / 4000]
+**What's New** [759 / 4000]
 
 ```
-Save recipes on this device, build a collection and swipe on just the meals you picked. Friends can join in a browser. Invite a group and the match waits until everyone’s here.
+Cook In has 20 new recipes. Save favorites on this device, add your own and build a collection for the week.
 
-Review the sharing terms before inviting friends to vote on personal recipes. In Friends, tap Report or block to flag a recipe or block its author on this device.
+Friends can vote in a browser without installing the app. Invite a group and the match waits until someone taps Everyone’s here. No match? Settle it with a final round on the dishes someone liked.
 
-The first swipe counts. Tap the question mark to practice without voting. Cook In and Dine Out now slide with the selector.
+ForkIt now runs on iPad. Cards, buttons and menus also stay readable when you use larger text on your iPhone. On iPhone Duo, the side toolbar keeps the tutorial, sound and likes together.
 
-Read larger text on iPad and the open iPhone Duo. On Duo, the side toolbar puts the tutorial, sound and likes together.
+You can invite friends to vote on your own recipes after you accept the sharing terms. In Friends, tap Report or block to flag a recipe or block its author on this device.
+
+Want to practice? Tap the question mark on the swipe screen. Practice swipes don’t count.
 ```
 
 ## TestFlight (external testing)
@@ -133,11 +135,12 @@ Pick dinner with friends on iPhone or iPad. Try a collection of your own recipes
 • On iPad, launch ForkIt in portrait, then close it and launch again in landscape. In each orientation, open Dine Out, swipe a restaurant card and open Friends. Check that text and controls stay upright.
 • Rotate your iPad with Friends open, then close it and swipe again. Check that your place in the deck and your votes are preserved. On iPhone, check that ForkIt stays in portrait.
 • On iPhone Duo, check the top corners and side toolbar. Save a recipe, like a card and open the device. Check that Your likes still has it. Try a larger system text size on both displays.
+• Set your phone to a large text size (Settings → Accessibility → Display & Text Size). Swipe in both modes, open Details and Friends, and reach a match. Check that no words overlap or get cut off.
 • Tap Invite a group. Join from a browser, refresh the tab and confirm the member count stays the same. Like the same dish on two devices, check that the match stays hidden, then tap Everyone’s here on either one.
 • Send an invite, leave ForkIt closed for 20 minutes, then open the link on another device. Check that the room still opens.
 • Finish a round where each person likes something different, then tap Final round. Check that only those dishes come back.
 • Finish a round with one person away from the app. Check that everyone else can start another.
-• Add a fictional recipe of your own, tap Add to the ForkIt deck and invite a friend. Try Keep private first. Check that sharing requires agreement to the terms and that the second device sees your picked recipe with the ForkIt ones and none of your other saved recipes.
+• Add a fictional recipe of your own, select it, tap Add 1 to the ForkIt deck and invite a friend. Try Keep private first. Check that sharing requires agreement to the terms and that the second device sees your picked recipe with the ForkIt ones and none of your other saved recipes.
 • Open Report or block in Friends or on a personal recipe match. Check that you can cancel without sending a report. In a test group, choose Block author and leave. Try another invitation with a personal recipe from that device and confirm the recipe stays hidden.
 • Join a shared room across two devices and confirm each member receives a distinct preset food alias in Friends (never "Guest"), and tap New alias to reroll it without collisions.
 • Go offline (airplane mode), open Friends, tap Leave group in a shared room and confirm. Check that the pending-leave notice appears, then go back online and confirm it clears automatically and no match notification arrives when the rest of the group matches.
