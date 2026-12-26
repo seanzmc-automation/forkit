@@ -17,6 +17,10 @@ async function checkMatchPush() {
   const legacy = matchPushTarget("ExpoPushToken[oldinstall1]", undefined)!;
   const fresh = matchPushTarget("ExpoPushToken[newinstall2]", "default")!;
   const upgraded = matchPushTarget("ExpoPushToken[newinstall3]", "matches-dinner-bell")!;
+  const android = matchPushTarget("ExpoPushToken[androidchime4]", "matches-chime-v2", undefined, true)!;
+  const ios = matchPushTarget("ExpoPushToken[ioschime05]", "default", undefined, true)!;
+  const invalid = matchPushTarget("ExpoPushToken[invalidflag6]", "default", undefined, "true")!;
+  const unknown = matchPushTarget("ExpoPushToken[unknownchan7]", "untrusted", undefined, true)!;
   assert.equal(matchPushTarget("invalid", "default"), undefined);
   assert.deepEqual(matchPushTarget(legacy.token, "unknown"), legacy);
   const requests: PushMessage[][] = [];
@@ -27,12 +31,16 @@ async function checkMatchPush() {
     return Response.json({ data: messages.map(() => ({ status: "ok" })) });
   };
   try {
-    await sendMatchPush([legacy, fresh, upgraded, fresh], "TEST01", DISHES[0]);
+    await sendMatchPush([legacy, fresh, upgraded, fresh, android, ios, invalid, unknown], "TEST01", DISHES[0]);
     assert.equal(requests.length, 1);
     assert.deepEqual(requests[0].map((m) => [m.to, m.sound, m.channelId]), [
       [legacy.token, "default", "default"],
       [fresh.token, "dinner_bell.wav", "default"],
       [upgraded.token, "dinner_bell.wav", "matches-dinner-bell"],
+      [android.token, "match_chime.wav", "matches-chime-v2"],
+      [ios.token, "match_chime.wav", "default"],
+      [invalid.token, "dinner_bell.wav", "default"],
+      [unknown.token, "default", "default"],
     ]);
     assert.ok(requests[0].every((m) => m.data.code === "TEST01"));
     await sendMatchPush([fresh], "TEST02", { ...DISHES[0], mode: "cook-in", name: "Private meal",
@@ -152,7 +160,8 @@ async function checkLeaveAndAwayRecipients() {
     name: string,
     pushToken?: string,
     reconnectToken?: string,
-    recipeCount?: number
+    recipeCount?: number,
+    supportsMatchChime?: boolean,
   ) {
     const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
     sockets.push(ws);
@@ -175,7 +184,7 @@ async function checkLeaveAndAwayRecipients() {
       userId: id,
       ...(reconnectToken ? { reconnectToken } : {}),
       ...(recipeCount ? { recipeCount } : {}),
-      ...(pushToken ? { pushToken, matchChannel: "default" } : {}),
+      ...(pushToken ? { pushToken, matchChannel: "default", supportsMatchChime } : {}),
     });
     const joined = await next("joined");
     return { id, ws, send, next, joined };
@@ -191,9 +200,9 @@ async function checkLeaveAndAwayRecipients() {
       const awayToken = "ExpoPushToken[awaymember03]";
       const leaverToken = "ExpoPushToken[leavemember04]";
 
-      const host = await joinRoom(code, "Host", hostToken);
+      const host = await joinRoom(code, "Host", hostToken, undefined, undefined, true);
       const voter = await joinRoom(code, "Voter");
-      voter.send({ type: "push_token", pushToken: voterToken, matchChannel: "default" });
+      voter.send({ type: "push_token", pushToken: voterToken, matchChannel: "default", supportsMatchChime: true });
       voter.send({ type: "ping" });
       await voter.next("pong");
 
@@ -222,8 +231,11 @@ async function checkLeaveAndAwayRecipients() {
       voter.send({ type: "swipe", dishId: dishes[0].id, vote: "like" });
       await host.next("match");
 
-      const recipients = (await pushPromise).map((m) => m.to).sort();
-      assert.deepEqual(recipients, [awayToken, hostToken, voterToken].sort());
+      const messages = await pushPromise;
+      assert.deepEqual(messages.map((m) => m.to).sort(), [awayToken, hostToken, voterToken].sort());
+      assert.equal(messages.find(m => m.to === hostToken)?.sound, "match_chime.wav", "join capability");
+      assert.equal(messages.find(m => m.to === voterToken)?.sound, "match_chime.wav", "push_token capability");
+      assert.equal(messages.find(m => m.to === awayToken)?.sound, "dinner_bell.wav", "old client");
     }
 
     // 2. When an intentional leave lowers the majority and triggers an

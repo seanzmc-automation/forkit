@@ -6,7 +6,7 @@
 // turned on for the Expo project, which then requires it on every send.
 
 import { matchPlaceReference, type Dish, type Meal, type SampleReason } from "../lib/food-data";
-import { BELL_CHANNEL, MATCH_SOUND_FILE, type MatchChannel } from "../shared/match-sound";
+import { BELL_CHANNEL, CHIME_CHANNEL, LEGACY_BELL_FILE, MATCH_SOUND_FILE, type MatchChannel } from "../shared/match-sound";
 import { recipeCardFor, recipesKnown } from "./recipe-text";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
@@ -16,11 +16,20 @@ const MAX_DATA_BYTES = 3000;
 
 const TOKEN_PATTERN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,100}\]$/;
 
-export type PushTarget = { token: string; matchChannel?: MatchChannel; known?: number };
+export type PushTarget = {
+  token: string;
+  matchChannel?: MatchChannel;
+  supportsMatchChime?: boolean;
+  known?: number;
+};
 
-export function matchPushTarget(token: unknown, channel: unknown, known?: number): PushTarget | undefined {
+export function matchPushTarget(
+  token: unknown, channel: unknown, known?: number, supportsMatchChime?: unknown,
+): PushTarget | undefined {
   if (typeof token !== "string" || !TOKEN_PATTERN.test(token)) return;
-  return { token, matchChannel: channel === "default" || channel === BELL_CHANNEL ? channel : undefined, known };
+  const matchChannel = channel === "default" || channel === BELL_CHANNEL || channel === CHIME_CHANNEL
+    ? channel : undefined;
+  return { token, matchChannel, known, supportsMatchChime: supportsMatchChime === true };
 }
 
 const MEAL_TITLE: Record<Meal, string> = {
@@ -94,12 +103,13 @@ export async function sendMatchPush(
   for (const target of targets) recipients.set(target.token, target);
   if (!recipients.size) return;
   const { title, body } = matchText(dish, meal);
-  const messages = [...recipients.values()].map(({ token, matchChannel, known }) => ({
+  const messages = [...recipients.values()].map(({ token, matchChannel, supportsMatchChime, known }) => ({
     to: token,
     title,
     body,
-    // Older binaries have neither the sound file nor a versioned channel.
-    sound: matchChannel ? MATCH_SOUND_FILE : "default",
+    // Both generations of iOS register "default". Select only a bundled sound.
+    sound: !matchChannel ? "default"
+      : supportsMatchChime || matchChannel === CHIME_CHANNEL ? MATCH_SOUND_FILE : LEGACY_BELL_FILE,
     channelId: matchChannel ?? "default",
     // sample lets the match screen say why a sample room's places are made up.
     data: dish.notes ? { type: "match", code, reopen: true }

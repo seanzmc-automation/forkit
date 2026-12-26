@@ -58,8 +58,9 @@ export type SessionState = {
 // The server assigns a unique preset food alias per room (shown in members[].name) and
 // ignores any free-text name from older clients. Older clients that omit
 // reconnectToken can still join and reconnect as unprotected legacy members,
-// but cannot replace protected ones. New push_token registrations also send
-// matchChannel for the bundled bell.
+// but cannot replace protected ones. A join or push_token with a token may
+// also send matchChannel (the channel this device has) and supportsMatchChime
+// (true only for builds bundling match_chime.wav, including iOS on "default").
 // Other client messages: reroll_alias (swaps the current member's alias for
 // another unused preset alias; legacy set_name is ignored by the server),
 // push_token, start, set_gathering (anyone: true while friends are still joining,

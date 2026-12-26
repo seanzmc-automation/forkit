@@ -4,9 +4,9 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { playClip, prepareClips } from "./cue-player";
 
 const clips = {
-  like: require("../assets/sounds/swipe_like.wav"),
-  pass: require("../assets/sounds/swipe_pass.wav"),
-  match: require("../assets/sounds/dinner_bell.wav"),
+  like: require("../assets/sounds/yum_chime.wav"),
+  pass: require("../assets/sounds/fork_drop.wav"),
+  match: require("../assets/sounds/match_chime.wav"),
 };
 
 // The speaker button on the swipe screen. Muting silences every in-app cue,
