@@ -1524,6 +1524,35 @@ describe("match chime registration", () => {
   });
 });
 
+describe("native swipe and match sounds", () => {
+  it("keeps the audio session on between clips and replays each from the start", async () => {
+    const calls: string[] = [];
+    const options: unknown[] = [];
+    const { playClip, prepareClips } = await loadWithStubs<typeof import("../lib/cue-player")>("lib/cue-player.ts", {
+      "react-native": { AppState: { currentState: "active" } },
+      "expo-audio": {
+        setAudioModeAsync: async () => {},
+        createAudioPlayer: (clip: number, option: unknown) => {
+          options.push(option);
+          const player = {
+            currentTime: 0,
+            seekTo: async (time: number) => { calls.push(`seek ${clip} ${time}`); player.currentTime = time; },
+            play: () => { calls.push(`play ${clip}`); player.currentTime = 1; },
+          };
+          return player;
+        },
+      },
+    });
+    await prepareClips([1, 2]);
+    await playClip(1);
+    await playClip(2);
+    await playClip(1);
+    assert.deepEqual(calls, ["play 1", "play 2", "seek 1 0", "play 1"]);
+    // A player without this switches the shared audio off when its clip ends.
+    assert.deepEqual(options, [{ keepAudioSessionActive: true }, { keepAudioSessionActive: true }]);
+  });
+});
+
 describe("in-app sounds and match alerts while the app is open", () => {
   const yumChime = 1, forkDrop = 2, matchChime = 3;
   async function loadPush() {

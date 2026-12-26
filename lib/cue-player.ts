@@ -9,7 +9,9 @@ let audioMode: Promise<void> | undefined;
 function playerFor(clip: number) {
   let player = players.get(clip);
   if (!player) {
-    player = createAudioPlayer(clip);
+    // Otherwise iOS audio is switched off 100 ms after a clip ends, which can
+    // swallow a swipe that lands while that happens.
+    player = createAudioPlayer(clip, { keepAudioSessionActive: true });
     players.set(clip, player);
   }
   return player;
