@@ -103,10 +103,10 @@ Use the en-US text for the matching release only. These [Play release notes](htt
 Save your favorite recipes on this device, organize them into collections and swipe on just the meals you picked. Expecting four people? Set Group size to four before inviting so it takes three likes to decide. Your first swipe counts. Switch between Cook In and Dine Out with a slide.
 ```
 
-**Next 1.0.9 build** [345 / 500]
+**Next 1.0.9 build** [381 / 500]
 
-Hold for a build with recipe safety controls and verified browser voting.
+Written for version code 31 (commit `258cf2e`, uploaded December 25, 2026) or later.
 
 ```
-Pick a collection in My Recipes and invite friends to vote in the app or a browser. Review the sharing terms and choose which recipes the group can see. In Friends, tap Report or block to flag a recipe or block its author on this device. Invite a group and the match waits until everyone’s here. Tap the question mark to practice without voting.
+Cook In has 20 new recipes. Invite friends to vote in the app or a browser. With a group, the match waits until someone taps Everyone’s here. No match? Try a final round on the dishes someone liked. Add your own recipes, accept the sharing terms and let friends vote. In Friends, tap Report or block to flag a recipe or its author. Tap the question mark to practice without voting.
 ```

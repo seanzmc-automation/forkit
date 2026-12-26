@@ -43,6 +43,8 @@ background location. Only moderation uses a server database. All traffic is HTTP
 **Notes**
 
 ```
+New in this version: iPad support, browser voting, and user-generated content. An organizer can share recipes they wrote with people who have the room code. The server filters shared text, and Report or block is in Friends and on the result. Reports go to a private review queue. There is no chat, public feed or account.
+
 The first swipe counts. Short tips appear on the live deck. To practice, tap the question mark (How it works) near the top of the swipe screen or in the iPhone Duo side toolbar. Drag a card to see its edge turn green or red. The X closes the tour at any step. Practice does not send votes or invites. New users start on a Cook In recipe. The device remembers the last solo mode. Returning to Dine Out still requires an explicit tap to search. Swipe right to like it, left to pass, or tap View recipe for the ingredients and method. There is no sign-in. Each member gets a random preset food alias in Friends (with a New alias reroll button).
 
 To test a match, use two devices.
@@ -50,7 +52,7 @@ To test a match, use two devices.
 2. On the second device, open the invite, or open Friends, tap Join with a code, and enter the displayed code. You can start swiping immediately.
 3. Like the same recipe on the second device. Both devices show the match and its recipe. A match needs at least two different people and a strict majority of the room.
 
-To test a group, tap Invite a group instead. Have two people like the same recipe. Both see that a match is waiting, but not which recipe. More people can still join. Anyone taps Everyone’s here to show the match, if more than half the room still agrees. People who disconnect stay counted until they leave or their seat expires. Open an invitation in a browser without the app and choose Swipe in browser. Refresh in the same tab to recover the vote.
+To test a group, tap Invite a group instead. Have two people like the same recipe. Both see that a match is waiting, but not which recipe. More people can still join. Anyone can tap Everyone’s here to show the match if more than half the room still agrees. People who disconnect stay counted until they leave or their seat expires. Open an invitation in a browser without the app and choose Swipe in browser. Refresh in the same tab to recover the vote.
 
 To try a custom shortlist, tap My Recipes above the card on the solo Cook In deck. Tap Add a recipe and enter a name. A link preview is optional. Save your test recipe and select it. Tap Add 1 to the ForkIt deck to shuffle it in with the built-in recipes, then Friends and Invite one friend. Keep private cancels sharing. Repeat, review the recipe terms, check the agreement box, and confirm Share recipes and invite. Anyone with the code can join the open vote and read the selected recipes. No account or location is needed. Leave the group to stop participating. Other saved recipes stay on the organizer’s device.
 
@@ -58,7 +60,7 @@ On the second device, open Friends or the result and tap Report or block. Select
 
 For Dine Out, tap Dine Out and allow location to see nearby restaurants. Tap the meal and distance to change the meal, radius or card style. By place lets you tap the sides of a card to flip through dishes from that restaurant. The middle button undoes the last swipe. The same Friends flow shares the current restaurant deck. When the group likes a place, the match offers directions and the contact options available for that restaurant.
 
-If everyone who is still in the app finishes with no match, a member can start another round. After voting in a shared room, you can allow notifications to hear about the match while the app is in the background. Rooms are private, ephemeral, and invite-code-only (no public discovery, chat or profiles); members are identified only by server-assigned preset food aliases (rerollable via New alias; any typed name sent by older clients is ignored by the server).
+If everyone who is still in the app finishes with no match, any member can tap Final round to vote again on just the choices someone liked, or deal a new round. After voting in a shared room, you can allow notifications to hear about the match while the app is in the background. Rooms are private, ephemeral, and invite-code-only (no public discovery, chat or profiles); members are identified only by server-assigned preset food aliases (rerollable via New alias; any typed name sent by older clients is ignored by the server).
 ```
 
 ## Apple App Privacy (App Store Connect → App Privacy)
@@ -101,6 +103,7 @@ Notes on the choices:
   typed name even though the server now ignores and discards it, so keep
   `Contact Info → Name` declared in App Store Connect until `1.0.8` is the
   minimum supported version, then remove it.
+- **Changes from the live 1.0.8 label (checked December 25, 2026).** The public label has no User Content row and lists Device ID for App Functionality only. For 1.0.9, add User Content → Other User Content (linked, App Functionality) and add Analytics to Device ID.
 - **Shared recipes.** The candidate includes [Other User Content](https://developer.apple.com/app-store/app-privacy-details/) in its [native manifest](https://developer.apple.com/documentation/technotes/tn3184-adding-data-collection-details-to-your-privacy-manifest). The host initiates delivery to invited members and room memory outlives one request. Confirm the corresponding [Play Data safety](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en) and Apple console answers before a build. Local-only saves do not trigger collection.
 - **Room alias, member ID, swipes and push token are "linked".** There is no account, but
   the server keys the push token, room alias, and swipes by the same room-scoped
@@ -193,7 +196,8 @@ Answer **None / No** to violence, sexual content, profanity, horror, drugs, gamb
 - Unrestricted web access: **No**. Website, directions and delivery
   (DoorDash / Uber Eats search) links open the system browser, Maps or the
   delivery app; there is no in-app browser.
-- **User-generated content** is present. Disclose that an organizer can share written recipes through a code. There is no chat or public feed.
+- **User-generated content: Yes**, new in 1.0.9. An organizer can share written recipes through a code. The live 1.0.8 answer is **No**, so change it before submitting 1.0.9 and let Apple recalculate the rating.
+- Messaging and chat: **No**. There is no chat or public feed.
 - **Shared text.** Verify the [private review queue, filtering, in-app reports, author blocks and support coverage](../docs/recipe-moderation.md) on the signed candidate against [Apple §1.2](https://developer.apple.com/app-store/review/guidelines/#user-generated-content) and [Google’s policy](https://support.google.com/googleplay/android-developer/answer/9876937?hl=en). Check both consoles for user-generated content and update the disclosures even during closed testing.
 - Advertising: **No**. In-app purchases: **No**.
 

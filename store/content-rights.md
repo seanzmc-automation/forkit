@@ -1,6 +1,6 @@
 # ForkIt launch content rights
 
-Original source pages were reviewed November 18, 2026. The December 12 candidate uses the existing catalog, sounds and typefaces. The draft store videos and screenshots use local sample rooms, a test participant and fictional contact information. Refresh them from the standalone build before submission.
+Original source pages were reviewed November 18, 2026. The December 12 candidate uses the existing catalog, sounds and typefaces. The Apple screenshots were retaken December 25, 2026 from a standalone build. They and the draft store videos use local sample rooms, a test participant and fictional contact information. The videos and Play images still need a refresh before submission.
 
 | Content | Source and conditions |
 | --- | --- |
@@ -14,7 +14,7 @@ Original source pages were reviewed November 18, 2026. The December 12 candidate
 | Personal recipes (candidate) | The organizer supplies text for a room that anyone with its code can join while voting is open. They must have permission to share it. Imported media and publisher images are excluded. Demonstrations use original fixture text. Keep moderation and rights review open before enabling this release. |
 | Cook In recipes and menus | The 40 recipe methods and quantities (`r1`–`r40`) were written for ForkIt. Cards `r21`–`r40` reuse verified Wikimedia Commons JPEGs already listed in [the photo manifest](../server/dish-photos.json) and display their creator, license and source on each card. Sample restaurants are fictional. The US chain list identifies signature dishes using menu-item names. ForkIt does not claim an affiliation with those chains. Spoonacular lookup is disabled by default. Optional Gemini Maps-grounded results require returned source links. |
 | Brand and UI | The developer confirmed commercial rights to the supplied app icon and splash artwork. Poppins uses SIL OFL 1.1, Ionicons and Feather use MIT, and the Material Design icon font uses Apache 2.0. Copies of the relevant licenses are in [artwork notices](../assets/artwork-notices.json) and the app. |
-| Store screenshots and demo | The captures use ForkIt’s own interface, preset aliases, local test rooms and existing menu photos. The photo records below include Homemade Ramen, Margherita pizza, Chicken Tikka Masala, Chicken Parmesan and Prawn Laksa. Bella Napoli is fictional. |
+| Store screenshots and demo | The captures use ForkIt’s own interface, preset aliases, local test rooms and existing menu photos. The Apple screenshots show Homemade Margherita Pizza, Beef Bulgogi Bowl, Chicken Parmesan, and the Wagyu Burger and Prawn Laksa sample cards (Unsplash records below), plus a Margherita Pizza photo by Bex Walton (CC BY 2.0, credited on screen and listed in [the photo manifest](../server/dish-photos.json)). The December 12 Play images also show Homemade Ramen and Chicken Tikka Masala. Bella Napoli, The Grill House and Singapore Kitchen are fictional. |
 
 ## Requested Commons credits
 
