@@ -234,7 +234,7 @@ export function attachWebSocket(
           sessionCode = session.code;
           session.lastActive = Date.now();
           const known = recipesKnown(msg.recipeCount);
-          const target = matchPushTarget(msg.pushToken, msg.matchChannel, known);
+          const target = matchPushTarget(msg.pushToken, msg.matchChannel, known, msg.supportsMatchChime);
           if (target) session.pushTokens.set(memberId, target);
 
           clearTimeout(existing?.awayTimer);
@@ -444,7 +444,7 @@ export function attachWebSocket(
           // while on iOS, or wait on the permission prompt).
           const session = sessions.get(sessionCode);
           const member = session?.members.get(memberId);
-          const target = matchPushTarget(msg.pushToken, msg.matchChannel, member?.recipesKnown);
+          const target = matchPushTarget(msg.pushToken, msg.matchChannel, member?.recipesKnown, msg.supportsMatchChime);
           if (session && member?.ws === ws && target) {
             session.pushTokens.set(memberId, target);
           }

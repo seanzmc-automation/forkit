@@ -1415,25 +1415,125 @@ describe("fragment invite links (#1 room-code privacy & #2 branded domain)", () 
   });
 });
 
-describe("match alerts while the app is open", () => {
+describe("match chime registration", () => {
+  const chime = "matches-chime-v2";
+  const bell = "matches-dinner-bell";
+  const high = 6;
+  const token = "ExpoPushToken[registration01]";
+  const stock = {
+    id: "default", importance: high, sound: "default", showBadge: false,
+    enableVibrate: true, vibrationPattern: [0, 200], lockscreenVisibility: 0,
+  };
+
+  async function register(options: {
+    os?: "android" | "ios"; version?: number;
+    channel?: Omit<typeof stock, "sound"> & { sound: string | null };
+    appBell?: boolean; hadBell?: boolean; creationFails?: boolean;
+  } = {}) {
+    const created: { id: string; sound: string; showBadge?: boolean; lockscreenVisibility?: number }[] = [];
+    const { channel } = options;
+    const push = await loadWithStubs<typeof import("../lib/push")>("lib/push.ts", {
+      "react-native": { Platform: { OS: options.os ?? "android", Version: options.version ?? 35 } },
+      "@react-native-async-storage/async-storage": {
+        __esModule: true, default: { getItem: async () => options.hadBell ? "1" : null },
+      },
+      expo: {
+        requireOptionalNativeModule: (name: string) =>
+          name !== "ForkItMatchChannel" || options.appBell === undefined ? null
+            : { usesBundledBell: async (id: string) => id === channel?.id && options.appBell },
+      },
+      "expo-constants": { __esModule: true, default: {} },
+      "expo-notifications": {
+        AndroidImportance: { HIGH: high },
+        AndroidNotificationVisibility: { UNKNOWN: 0 },
+        setNotificationHandler: () => {},
+        getNotificationChannelAsync: async (id: string) => id === channel?.id ? channel : null,
+        setNotificationChannelAsync: async (id: string, config: { sound: string }) => {
+          created.push({ ...config, id });
+          return options.creationFails ? null : { id };
+        },
+        getPermissionsAsync: async () => ({ status: "granted" }),
+        getExpoPushTokenAsync: async () => ({ data: token }),
+      },
+      "./sounds": {},
+    });
+    return { registration: await push.getMatchPushRegistration(), created };
+  }
+
+  it("bundles the same match chime for push and live play and keeps the legacy bell", () => {
+    const { expo } = JSON.parse(fs.readFileSync("app.json", "utf8"));
+    const plugin = expo.plugins.find((p: unknown) => Array.isArray(p) && p[0] === "expo-notifications");
+    assert.deepEqual(plugin[1].sounds, ["./assets/sounds/match_chime.wav", "./assets/sounds/dinner_bell.wav"]);
+    for (const file of [...plugin[1].sounds, "./assets/sounds/yum_chime.wav", "./assets/sounds/fork_drop.wav"]) {
+      const wav = fs.readFileSync(file);
+      assert.equal(wav.toString("ascii", 0, 4), "RIFF");
+      assert.equal(wav.toString("ascii", 8, 12), "WAVE");
+    }
+  });
+
+  it("advertises the bundled chime on iOS and pre-channel Android without creating a channel", async () => {
+    for (const options of [{ os: "ios" as const }, { version: 25 }]) {
+      const { registration, created } = await register(options);
+      assert.deepEqual(registration, { pushToken: token, matchChannel: "default", supportsMatchChime: true });
+      assert.deepEqual(created, []);
+    }
+  });
+
+  it("creates a new channel for fresh installs, stock defaults and confirmed app bells", async () => {
+    for (const channel of [undefined, stock, { ...stock, sound: "custom" }, { ...stock, id: bell, sound: "custom" }]) {
+      const { registration, created } = await register({ channel, appBell: true });
+      assert.deepEqual(registration, { pushToken: token, matchChannel: chime, supportsMatchChime: true });
+      assert.deepEqual(created.map(c => [c.id, c.sound]), [[chime, "match_chime.wav"]]);
+      if (channel) {
+        assert.equal(created[0].showBadge, false);
+        assert.equal(created[0].lockscreenVisibility, undefined);
+      }
+    }
+  });
+
+  it("keeps user choices, unknown custom sounds and an existing chime channel", async () => {
+    for (const options of [
+      { channel: { ...stock, id: chime, sound: null } },
+      { channel: { ...stock, id: bell, sound: null } },
+      { channel: { ...stock, importance: 3 } },
+      { channel: { ...stock, sound: "custom" }, appBell: false },
+      { channel: { ...stock, id: bell, sound: "custom" } },
+      { channel: stock, hadBell: true },
+    ]) {
+      const { registration, created } = await register(options);
+      assert.equal(registration?.matchChannel, options.channel.id);
+      assert.deepEqual(created, []);
+    }
+  });
+
+  it("never registers a channel that Android failed to create", async () => {
+    assert.equal((await register({ creationFails: true })).registration, null);
+    const result = await register({ channel: stock, creationFails: true });
+    assert.equal(result.registration?.matchChannel, "default");
+  });
+});
+
+describe("in-app sounds and match alerts while the app is open", () => {
+  const yumChime = 1, forkDrop = 2, matchChime = 3;
   async function loadPush() {
     let handle: (n: object) => Promise<Record<string, boolean>>;
-    let bells = 0;
+    const played: number[] = [];
     const storage = { __esModule: true, default: { getItem: async () => null, setItem: async () => {} } };
     const native = { Platform: { OS: "android" }, AppState: { currentState: "active" } };
     const sounds = await loadWithStubs<typeof import("../lib/sounds")>("lib/sounds.ts", {
       "@react-native-async-storage/async-storage": storage,
       "react-native": native,
-      "./cue-player": { playClip: async () => { bells += 1; }, prepareClips: async () => {} },
-      "../assets/sounds/swipe_like.wav": 1,
-      "../assets/sounds/swipe_pass.wav": 2,
-      "../assets/sounds/dinner_bell.wav": 3,
+      "./cue-player": { playClip: async (clip: number) => { played.push(clip); }, prepareClips: async () => {} },
+      "../assets/sounds/yum_chime.wav": yumChime,
+      "../assets/sounds/fork_drop.wav": forkDrop,
+      "../assets/sounds/match_chime.wav": matchChime,
       react: { useSyncExternalStore: () => false },
     });
     const push = await loadWithStubs<typeof import("../lib/push")>("lib/push.ts", {
       "@react-native-async-storage/async-storage": storage,
       "expo-constants": { __esModule: true, default: {} },
       "react-native": native,
+      expo: { requireOptionalNativeModule: () => null },
       "expo-notifications": {
         setNotificationHandler: (h: { handleNotification: typeof handle }) => { handle = h.handleNotification; },
       },
@@ -1446,20 +1546,33 @@ describe("match alerts while the app is open", () => {
       assert.equal(result.shouldSetBadge, false);
       return [result.shouldShowBanner, result.shouldPlaySound];
     };
-    return { mod, alert, bells: () => bells };
+    return { mod, alert, played };
   }
 
+  it("plays the approved Pass, Yum and live match cues and respects mute", async () => {
+    const { mod, played } = await loadPush();
+    mod.playCue("pass");
+    mod.playCue("like");
+    mod.ringForMatch("FORKAA");
+    assert.deepEqual(played, [forkDrop, yumChime, matchChime]);
+    mod.setSoundsMuted(true);
+    mod.playCue("pass");
+    mod.playCue("like");
+    mod.ringForMatch("FORKBB");
+    assert.deepEqual(played, [forkDrop, yumChime, matchChime]);
+  });
+
   it("shows one audible alert unless the match is already on screen", async () => {
-    const { mod, alert, bells } = await loadPush();
+    const { mod, alert, played } = await loadPush();
     const stop = mod.watchLiveRoom("ROOMAA");
     assert.deepEqual(await alert({ type: "match", code: "ROOMAA" }), [false, false]);
-    assert.equal(bells(), 1, "the live room rings in the app");
+    assert.deepEqual(played, [matchChime], "the live room rings in the app");
     mod.ringForMatch("ROOMAA");
-    assert.equal(bells(), 1);
+    assert.equal(played.length, 1);
 
     assert.deepEqual(await alert({ type: "match", code: "ROOMBB" }), [true, true]);
     mod.ringForMatch("ROOMBB");
-    assert.equal(bells(), 1, "the alert already rang for this match");
+    assert.equal(played.length, 1, "the alert already rang for this match");
 
     // Home, or a room still reconnecting.
     stop();
@@ -1469,16 +1582,16 @@ describe("match alerts while the app is open", () => {
     mod.ringForMatch("ROOMDD");
     mod.markMatchShown("ROOMDD");
     assert.deepEqual(await alert({ type: "match", code: "ROOMDD" }), [false, false]);
-    assert.equal(bells(), 2);
+    assert.deepEqual(played, [matchChime, matchChime]);
   });
 
   it("keeps the alert silent when sounds are muted and ignores anything else", async () => {
-    const { mod, alert, bells } = await loadPush();
+    const { mod, alert, played } = await loadPush();
     mod.setSoundsMuted(true);
     assert.deepEqual(await alert({ type: "match", code: "ROOMAA" }), [true, false]);
     assert.deepEqual(await alert({ type: "other", code: "ROOMBB" }), [false, false]);
     assert.deepEqual(await alert({ type: "match" }), [false, false]);
-    assert.equal(bells(), 0);
+    assert.equal(played.length, 0);
   });
 
   it("does not let an old room's cleanup hide the new one", async () => {

@@ -27,6 +27,9 @@ server_dist/
 # Native
 ios/
 android/
+# Local Expo module sources are part of the app.
+!modules/match-channel/android/
+modules/match-channel/android/build/
 *.orig.*
 *.jks
 *.p8

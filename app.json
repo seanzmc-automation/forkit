@@ -172,7 +172,7 @@
         {
           "icon": "./assets/images/notification-icon.png",
           "color": "#FF6B35",
-          "sounds": ["./assets/sounds/dinner_bell.wav"]
+          "sounds": ["./assets/sounds/match_chime.wav", "./assets/sounds/dinner_bell.wav"]
         }
       ]
     ],
