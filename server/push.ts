@@ -6,7 +6,7 @@
 // turned on for the Expo project, which then requires it on every send.
 
 import { matchPlaceReference, type Dish, type Meal, type SampleReason } from "../lib/food-data";
-import { BELL_CHANNEL, CHIME_CHANNEL, LEGACY_BELL_FILE, MATCH_SOUND_FILE, type MatchChannel } from "../shared/match-sound";
+import { BELL_CHANNEL, CHIME_CHANNEL, LEGACY_BELL_FILE, MATCH_SOUND_FILE, OLD_CHIME_CHANNEL, type MatchChannel } from "../shared/match-sound";
 import { recipeCardFor, recipesKnown } from "./recipe-text";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
@@ -27,7 +27,8 @@ export function matchPushTarget(
   token: unknown, channel: unknown, known?: number, supportsMatchChime?: unknown,
 ): PushTarget | undefined {
   if (typeof token !== "string" || !TOKEN_PATTERN.test(token)) return;
-  const matchChannel = channel === "default" || channel === BELL_CHANNEL || channel === CHIME_CHANNEL
+  const matchChannel = channel === "default" || channel === BELL_CHANNEL
+    || channel === OLD_CHIME_CHANNEL || channel === CHIME_CHANNEL
     ? channel : undefined;
   return { token, matchChannel, known, supportsMatchChime: supportsMatchChime === true };
 }
@@ -109,7 +110,8 @@ export async function sendMatchPush(
     body,
     // Both generations of iOS register "default". Select only a bundled sound.
     sound: !matchChannel ? "default"
-      : supportsMatchChime || matchChannel === CHIME_CHANNEL ? MATCH_SOUND_FILE : LEGACY_BELL_FILE,
+      : supportsMatchChime || matchChannel === OLD_CHIME_CHANNEL || matchChannel === CHIME_CHANNEL
+        ? MATCH_SOUND_FILE : LEGACY_BELL_FILE,
     channelId: matchChannel ?? "default",
     // sample lets the match screen say why a sample room's places are made up.
     data: dish.notes ? { type: "match", code, reopen: true }
