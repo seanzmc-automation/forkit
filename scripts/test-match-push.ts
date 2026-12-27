@@ -17,7 +17,8 @@ async function checkMatchPush() {
   const legacy = matchPushTarget("ExpoPushToken[oldinstall1]", undefined)!;
   const fresh = matchPushTarget("ExpoPushToken[newinstall2]", "default")!;
   const upgraded = matchPushTarget("ExpoPushToken[newinstall3]", "matches-dinner-bell")!;
-  const android = matchPushTarget("ExpoPushToken[androidchime4]", "matches-chime-v2", undefined, true)!;
+  const android = matchPushTarget("ExpoPushToken[androidchime4]", "matches-chime-v3", undefined, true)!;
+  const testBuild = matchPushTarget("ExpoPushToken[testbuild34]", "matches-chime-v2", undefined, true)!;
   const ios = matchPushTarget("ExpoPushToken[ioschime05]", "default", undefined, true)!;
   const invalid = matchPushTarget("ExpoPushToken[invalidflag6]", "default", undefined, "true")!;
   const unknown = matchPushTarget("ExpoPushToken[unknownchan7]", "untrusted", undefined, true)!;
@@ -31,13 +32,14 @@ async function checkMatchPush() {
     return Response.json({ data: messages.map(() => ({ status: "ok" })) });
   };
   try {
-    await sendMatchPush([legacy, fresh, upgraded, fresh, android, ios, invalid, unknown], "TEST01", DISHES[0]);
+    await sendMatchPush([legacy, fresh, upgraded, fresh, android, testBuild, ios, invalid, unknown], "TEST01", DISHES[0]);
     assert.equal(requests.length, 1);
     assert.deepEqual(requests[0].map((m) => [m.to, m.sound, m.channelId]), [
       [legacy.token, "default", "default"],
       [fresh.token, "dinner_bell.wav", "default"],
       [upgraded.token, "dinner_bell.wav", "matches-dinner-bell"],
-      [android.token, "match_chime.wav", "matches-chime-v2"],
+      [android.token, "match_chime.wav", "matches-chime-v3"],
+      [testBuild.token, "match_chime.wav", "matches-chime-v2"],
       [ios.token, "match_chime.wav", "default"],
       [invalid.token, "dinner_bell.wav", "default"],
       [unknown.token, "default", "default"],

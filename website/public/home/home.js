@@ -20,7 +20,7 @@
   ]));
   // Alex is the other voter in this local, two-person preview.
   const alexLikes = new Set(["r7", "r3", "d3", "d8"]);
-  const cues = { like: "swipe_like", pass: "swipe_pass", match: "dinner_bell" };
+  const cues = { like: "yum_bell", pass: "nope_drop", match: "match_chime" };
   const players = new Map();
   let mode = "cook-in";
   let audible = false;

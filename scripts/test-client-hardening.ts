@@ -1416,7 +1416,8 @@ describe("fragment invite links (#1 room-code privacy & #2 branded domain)", () 
 });
 
 describe("match chime registration", () => {
-  const chime = "matches-chime-v2";
+  const chime = "matches-chime-v3";
+  const oldChime = "matches-chime-v2";
   const bell = "matches-dinner-bell";
   const high = 6;
   const token = "ExpoPushToken[registration01]";
@@ -1428,7 +1429,7 @@ describe("match chime registration", () => {
   async function register(options: {
     os?: "android" | "ios"; version?: number;
     channel?: Omit<typeof stock, "sound"> & { sound: string | null };
-    appBell?: boolean; hadBell?: boolean; creationFails?: boolean;
+    appSound?: boolean; hadBell?: boolean; creationFails?: boolean;
   } = {}) {
     const created: { id: string; sound: string; showBadge?: boolean; lockscreenVisibility?: number }[] = [];
     const { channel } = options;
@@ -1439,8 +1440,8 @@ describe("match chime registration", () => {
       },
       expo: {
         requireOptionalNativeModule: (name: string) =>
-          name !== "ForkItMatchChannel" || options.appBell === undefined ? null
-            : { usesBundledBell: async (id: string) => id === channel?.id && options.appBell },
+          name !== "ForkItMatchChannel" || options.appSound === undefined ? null
+            : { usesBundledSound: async (id: string) => id === channel?.id && options.appSound },
       },
       "expo-constants": { __esModule: true, default: {} },
       "expo-notifications": {
@@ -1479,9 +1480,10 @@ describe("match chime registration", () => {
     }
   });
 
-  it("creates a new channel for fresh installs, stock defaults and confirmed app bells", async () => {
-    for (const channel of [undefined, stock, { ...stock, sound: "custom" }, { ...stock, id: bell, sound: "custom" }]) {
-      const { registration, created } = await register({ channel, appBell: true });
+  it("creates a new channel for fresh installs, stock defaults and confirmed app sounds", async () => {
+    for (const channel of [undefined, stock, { ...stock, sound: "custom" }, { ...stock, id: bell, sound: "custom" },
+      { ...stock, id: oldChime, sound: "custom" }]) {
+      const { registration, created } = await register({ channel, appSound: true });
       assert.deepEqual(registration, { pushToken: token, matchChannel: chime, supportsMatchChime: true });
       assert.deepEqual(created.map(c => [c.id, c.sound]), [[chime, "match_chime.wav"]]);
       if (channel) {
@@ -1496,7 +1498,7 @@ describe("match chime registration", () => {
       { ...stock, id: bell, sound: "custom", bypassDnd: true },
       { ...stock, bypassDnd: true },
     ]) {
-      const { registration, created } = await register({ channel, appBell: true });
+      const { registration, created } = await register({ channel, appSound: true });
       assert.equal(registration?.matchChannel, channel.id);
       assert.deepEqual(created, []);
     }
@@ -1505,9 +1507,11 @@ describe("match chime registration", () => {
   it("keeps user choices, unknown custom sounds and an existing chime channel", async () => {
     for (const options of [
       { channel: { ...stock, id: chime, sound: null } },
+      { channel: { ...stock, id: oldChime, sound: null } },
+      { channel: { ...stock, id: oldChime, sound: "custom" }, appSound: false },
       { channel: { ...stock, id: bell, sound: null } },
       { channel: { ...stock, importance: 3 } },
-      { channel: { ...stock, sound: "custom" }, appBell: false },
+      { channel: { ...stock, sound: "custom" }, appSound: false },
       { channel: { ...stock, id: bell, sound: "custom" } },
       { channel: stock, hadBell: true },
     ]) {
