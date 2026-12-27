@@ -4,7 +4,7 @@ import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
 import type * as NotificationsModule from "expo-notifications";
 import { DISHES, RECIPES, matchPlaceReference, type Dish, type Meal, type SampleReason } from "./food-data";
-import { BELL_CHANNEL, CHIME_CHANNEL, MATCH_SOUND_FILE, type MatchChannel } from "../shared/match-sound";
+import { BELL_CHANNEL, CHIME_CHANNEL, MATCH_SOUND_FILE, OLD_CHIME_CHANNEL, type MatchChannel } from "../shared/match-sound";
 import { alertRingsForMatch, ringForMatch } from "./sounds";
 
 // expo-notifications needs native code. Builds made before it was added (and
@@ -68,14 +68,16 @@ async function androidMatchChannel(n: typeof NotificationsModule): Promise<Match
   if (Number(Platform.Version) < 26) return "default"; // Before notification channels.
   if (await n.getNotificationChannelAsync(CHIME_CHANNEL)) return CHIME_CHANNEL;
 
-  const previous = await n.getNotificationChannelAsync(BELL_CHANNEL) ?? await n.getNotificationChannelAsync("default");
-  const previousId = previous?.id === BELL_CHANNEL ? BELL_CHANNEL : "default";
+  const previous = await n.getNotificationChannelAsync(OLD_CHIME_CHANNEL)
+    ?? await n.getNotificationChannelAsync(BELL_CHANNEL)
+    ?? await n.getNotificationChannelAsync("default");
+  const previousId = previous?.id === OLD_CHIME_CHANNEL || previous?.id === BELL_CHANNEL ? previous.id : "default";
   if (previous) {
     if (previous.bypassDnd || previous.importance !== n.AndroidImportance.HIGH || !previous.sound) return previousId;
     if (previous.sound === "custom") {
-      // Expo can't distinguish our bell from a ringtone selected in Settings.
-      const inspector = requireOptionalNativeModule<{ usesBundledBell(id: string): Promise<boolean> }>("ForkItMatchChannel");
-      if (!await inspector?.usesBundledBell(previousId).catch(() => false)) return previousId;
+      // Expo can't distinguish our sounds from a ringtone selected in Settings.
+      const inspector = requireOptionalNativeModule<{ usesBundledSound(id: string): Promise<boolean> }>("ForkItMatchChannel");
+      if (!await inspector?.usesBundledSound(previousId).catch(() => false)) return previousId;
     } else if (previousId !== "default" || await AsyncStorage.getItem(BELL_DEFAULT_KEY).catch(() => "1")) {
       return previousId;
     }
