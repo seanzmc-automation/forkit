@@ -4,8 +4,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { playClip, prepareClips } from "./cue-player";
 
 const clips = {
-  like: require("../assets/sounds/yum_chime.wav"),
-  pass: require("../assets/sounds/fork_drop.wav"),
+  like: require("../assets/sounds/yum_bell.wav"),
+  pass: require("../assets/sounds/nope_drop.wav"),
   match: require("../assets/sounds/match_chime.wav"),
 };
 

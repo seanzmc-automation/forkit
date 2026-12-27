@@ -1464,7 +1464,7 @@ describe("match chime registration", () => {
     const { expo } = JSON.parse(fs.readFileSync("app.json", "utf8"));
     const plugin = expo.plugins.find((p: unknown) => Array.isArray(p) && p[0] === "expo-notifications");
     assert.deepEqual(plugin[1].sounds, ["./assets/sounds/match_chime.wav", "./assets/sounds/dinner_bell.wav"]);
-    for (const file of [...plugin[1].sounds, "./assets/sounds/yum_chime.wav", "./assets/sounds/fork_drop.wav"]) {
+    for (const file of [...plugin[1].sounds, "./assets/sounds/yum_bell.wav", "./assets/sounds/nope_drop.wav"]) {
       const wav = fs.readFileSync(file);
       assert.equal(wav.toString("ascii", 0, 4), "RIFF");
       assert.equal(wav.toString("ascii", 8, 12), "WAVE");
@@ -1554,7 +1554,7 @@ describe("native swipe and match sounds", () => {
 });
 
 describe("in-app sounds and match alerts while the app is open", () => {
-  const yumChime = 1, forkDrop = 2, matchChime = 3;
+  const yumBell = 1, nopeDrop = 2, matchChime = 3;
   async function loadPush() {
     let handle: (n: object) => Promise<Record<string, boolean>>;
     const played: number[] = [];
@@ -1564,8 +1564,8 @@ describe("in-app sounds and match alerts while the app is open", () => {
       "@react-native-async-storage/async-storage": storage,
       "react-native": native,
       "./cue-player": { playClip: async (clip: number) => { played.push(clip); }, prepareClips: async () => {} },
-      "../assets/sounds/yum_chime.wav": yumChime,
-      "../assets/sounds/fork_drop.wav": forkDrop,
+      "../assets/sounds/yum_bell.wav": yumBell,
+      "../assets/sounds/nope_drop.wav": nopeDrop,
       "../assets/sounds/match_chime.wav": matchChime,
       react: { useSyncExternalStore: () => false },
     });
@@ -1594,12 +1594,12 @@ describe("in-app sounds and match alerts while the app is open", () => {
     mod.playCue("pass");
     mod.playCue("like");
     mod.ringForMatch("FORKAA");
-    assert.deepEqual(played, [forkDrop, yumChime, matchChime]);
+    assert.deepEqual(played, [nopeDrop, yumBell, matchChime]);
     mod.setSoundsMuted(true);
     mod.playCue("pass");
     mod.playCue("like");
     mod.ringForMatch("FORKBB");
-    assert.deepEqual(played, [forkDrop, yumChime, matchChime]);
+    assert.deepEqual(played, [nopeDrop, yumBell, matchChime]);
   });
 
   it("shows one audible alert unless the match is already on screen", async () => {
