@@ -75,7 +75,7 @@ Open Friends to share a link or six-character code. Your earlier votes count. A 
 HOW A MATCH WORKS
 At least two people and more than half the group must agree. More than two of you? Invite a group. The match stays hidden until someone taps Everyone’s here, so friends can join late and still count.
 
-For Cook In, agree on one recipe. For Dine Out, like the same restaurant, even if one person picks pad thai and another picks curry. Listen for the bell and watch for confetti. No match? Vote once more on just the ones someone liked, or deal another round.
+For Cook In, agree on one recipe. For Dine Out, like the same restaurant, even if one person picks pad thai and another picks curry. Listen for the chime and watch for confetti. No match? Vote once more on just the ones someone liked, or deal another round.
 
 TIME TO EAT
 A recipe match opens your pick and any instructions it includes. For a real restaurant, get directions, search for delivery or open its Google Maps listing. Call or visit its website when available.
