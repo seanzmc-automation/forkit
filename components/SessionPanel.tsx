@@ -4,6 +4,8 @@ import { Text, useTabletLayout } from "@/components/Reading";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import Colors from "@/constants/colors";
+import { PressScale } from "./PressScale";
+import { RollingNumber } from "./RollingNumber";
 import { SheetButton, sheetStyles as s } from "./SwipeSheet";
 import { VersionLabel } from "./VersionLabel";
 import { likesNeeded } from "@/shared/voting";
@@ -170,38 +172,36 @@ export function SessionPanel({
               <Text numberOfLines={2} style={styles.aliasName}>
                 {me.name}
               </Text>
-              <Pressable
+              <PressScale
                 accessibilityRole="button"
                 accessibilityLabel="Pick a new alias"
                 disabled={busy || !connected}
                 onPress={onRerollAlias}
-                style={({ pressed }) => [
-                  styles.rerollButton,
-                  (pressed || busy || !connected) && styles.rerollDim,
-                ]}
+                style={[styles.rerollButton, (busy || !connected) && styles.rerollDim]}
               >
                 <Ionicons name="shuffle-outline" size={18} color={Colors.accent} />
                 <Text style={styles.rerollText}>New alias</Text>
-              </Pressable>
+              </PressScale>
             </View>
           </>
         ) : null}
         {shared && session && (
           <>
             <Text style={s.label}>Members ({session.members.length})</Text>
-            {session.members.map((m) => (
-              <View key={m.id} style={styles.member}>
-                <Text numberOfLines={2} style={[s.secondary, styles.memberName]}>
-                  {m.name}
-                  {m.id === userId ? " (you)" : ""}
-                  {m.id === session.hostId ? " · Host" : ""}
-                  {m.away ? " · Away" : ""}
-                </Text>
-                <Text style={s.secondary}>
-                  {m.id === userId ? count : (m.swiped ?? 0)}/{total}
-                </Text>
-              </View>
-            ))}
+            {session.members.map((m) => {
+              const name = m.name + (m.id === userId ? " (you)" : "") +
+                (m.id === session.hostId ? " · Host" : "") + (m.away ? " · Away" : "");
+              const swiped = m.id === userId ? count : (m.swiped ?? 0);
+              return (
+                <View key={m.id} accessible accessibilityLabel={`${name}, ${swiped} of ${total}`} style={styles.member}>
+                  <Text numberOfLines={2} style={[s.secondary, styles.memberName]}>{name}</Text>
+                  <View style={styles.swiped}>
+                    <RollingNumber value={swiped} style={s.secondary} />
+                    <Text style={s.secondary}>/{total}</Text>
+                  </View>
+                </View>
+              );
+            })}
             <Text style={s.secondary}>
               Your votes are private. {expected || session.gathering ? "Match on the same" : `${likesNeeded(members)} people must like the same`} {session.mode === "cook-in" ? "recipe" : "restaurant, even with different dishes"}.
             </Text>
@@ -268,6 +268,7 @@ const styles = StyleSheet.create({
   rerollDim: { opacity: 0.5 },
   member: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   memberName: { flex: 1 },
+  swiped: { flexDirection: "row" },
   links: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-around", gap: 8 },
   link: { minHeight: 44, justifyContent: "center" },
 });

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Dish } from "../lib/food-data";
+import { placedDigits, turnTo } from "../lib/digit-wheel";
 import {
   applyUndo,
   applyVote,
@@ -732,4 +733,23 @@ it("treats throttling as a pause, not a lost room", () => {
   assert.equal(back.notice, "");
   assert.deepEqual(choices(back.deck).swipes, { "p1-d1": "like" });
   assert.equal(error("This room is full").state.lost, true);
+});
+
+describe("rolling counter", () => {
+  it("rolls 9 to 0 one step forward and back again on undo", () => {
+    assert.equal(turnTo(9, 0, true), 10);
+    assert.equal(turnTo(10, 9, false), 9);
+    assert.equal(turnTo(0, 9, false), -1);
+  });
+  it("always lands on the asked digit, whichever way it turns", () => {
+    for (let from = -12; from <= 25; from++) for (let digit = 0; digit < 10; digit++) for (const up of [true, false]) {
+      const next = turnTo(from, digit, up);
+      assert.equal(((next % 10) + 10) % 10, digit);
+      assert.ok(up ? next >= from && next < from + 10 : next <= from && next > from - 10);
+    }
+  });
+  it("keeps the ones place when a tens digit arrives", () => {
+    assert.deepEqual(placedDigits(9), [{ place: 0, digit: 9 }]);
+    assert.deepEqual(placedDigits(10), [{ place: 1, digit: 1 }, { place: 0, digit: 0 }]);
+  });
 });

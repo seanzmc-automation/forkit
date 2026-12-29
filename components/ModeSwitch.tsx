@@ -1,11 +1,12 @@
 import React, { useLayoutEffect, useState } from "react";
-import { StyleSheet, View, type PressableProps, Pressable } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text, useTabletLayout } from "@/components/Reading";
 import Animated, {
   useAnimatedStyle, useReducedMotion, useSharedValue, withTiming, type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import Colors from "@/constants/colors";
+import { PressScale, type PressScaleProps } from "./PressScale";
 import type { SessionMode } from "@/lib/food-data";
 import type { DeckState } from "@/lib/swipe-deck-reducer";
 
@@ -133,7 +134,7 @@ export function ModeSwitch({ mode, progress, onSelect, disabled, compact, tabs, 
 
 // Start the cue on touch-down so a quick tap still shows feedback before a
 // sheet opens. The press itself always uses the native control's hit testing.
-export function CuePressable({ ref, children, ...props }: PressableProps & { ref?: React.Ref<Control> }) {
+export function CuePressable({ children, pressedScale = 1, ...props }: PressScaleProps) {
   const point = useSharedValue({ x: 0, y: 0 });
   const time = useSharedValue(1);
   const reduced = useReducedMotion();
@@ -142,7 +143,7 @@ export function CuePressable({ ref, children, ...props }: PressableProps & { ref
     opacity: 1 - time.get(), transform: [{ scale: 0.65 + time.get() * 1.8 }],
   }));
   return (
-    <Pressable ref={ref} {...props} onPressIn={event => {
+    <PressScale {...props} pressedScale={pressedScale} onPressIn={event => {
       props.onPressIn?.(event);
       if (reduced) return;
       const { locationX: x, locationY: y } = event.nativeEvent;
@@ -157,7 +158,7 @@ export function CuePressable({ ref, children, ...props }: PressableProps & { ref
           <Animated.View pointerEvents="none" aria-hidden style={[s.ring, ring]} />
         </>
       )}
-    </Pressable>
+    </PressScale>
   );
 }
 
