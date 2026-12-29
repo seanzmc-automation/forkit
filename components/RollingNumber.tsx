@@ -14,14 +14,16 @@ type TextStyleProps = Pick<TextProps, "style" | "maxFontSizeMultiplier">;
 // A counter whose digits roll up or down to the new value, after NumberFlow.
 // Pass the words on the same line as before and after, so they share the
 // digits' baseline. Screen readers skip all of it, so label the row or button.
-export function RollingNumber({ value, before, after, style, maxFontSizeMultiplier }: TextStyleProps & {
+export function RollingNumber({ value, before, after, style, ...limit }: TextStyleProps & {
   value: number;
   before?: string;
   after?: string;
 }) {
   const [shown, setShown] = useState({ value, up: true });
   if (shown.value !== value) setShown({ value, up: value > shown.value });
-  const text = { style: [style, s.text], maxFontSizeMultiplier };
+  // An undefined text limit would clear the one the screen sets, so pass on
+  // only a limit that was given.
+  const text = { style: [style, s.text], ...limit };
   return (
     <View style={s.row} aria-hidden importantForAccessibility="no-hide-descendants">
       {!!before && <Text {...text}>{before}</Text>}
@@ -59,7 +61,9 @@ function Digit({ digit, up, ...text }: TextStyleProps & { digit: number; up: boo
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", flexShrink: 1 },
+  // Start, not stretch: beside a name on two lines, a stretched slot would show
+  // the next digit too.
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "center", flexShrink: 1 },
   // Clips above and below only: a wide digit can roll out of a narrow 1.
   slot: { overflow: "hidden", paddingHorizontal: 6, marginHorizontal: -6 },
   wheel: { position: "absolute", top: 0, left: 0, right: 0 },
