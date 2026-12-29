@@ -2,11 +2,13 @@ import React, { memo, useEffect, useState, type ReactNode } from "react";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text, useTabletLayout } from "@/components/Reading";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { CuePressable } from "./ModeSwitch";
+import { PressScale } from "./PressScale";
 import Colors from "@/constants/colors";
+import { SHEET_CLOSE, SHEET_OPEN } from "@/constants/motion";
 
 const SheetOverlay = Platform.OS === "android" ? KeyboardAvoidingView : View;
 
@@ -49,9 +51,7 @@ export function SwipeSheet({
   useEffect(() => {
     if (!mounted) return;
     const finish = () => open ? setSettled(true) : setMounted(false);
-    shown.set(withTiming(open ? 1 : 0, {
-      duration: open ? 280 : 200, easing: open ? Easing.out(Easing.cubic) : Easing.in(Easing.cubic),
-    }, done => {
+    shown.set(withTiming(open ? 1 : 0, open ? SHEET_OPEN : SHEET_CLOSE, done => {
       if (done) scheduleOnRN(finish);
     }));
   }, [open, mounted, shown]);
@@ -123,14 +123,15 @@ export function SheetButton({
   cue?: boolean;
 }) {
   const tablet = useTabletLayout();
-  const Button = cue ? CuePressable : Pressable;
+  const Button = cue ? CuePressable : PressScale;
   return (
     <Button
       ref={ref}
       accessibilityRole="button"
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [s.button, tablet && s.tabletButton, primary && s.primary, (pressed || disabled) && s.dim]}
+      pressedScale={0.97}
+      style={[s.button, tablet && s.tabletButton, primary && s.primary, disabled && s.dim]}
     >
       <Text style={[s.buttonText, primary && s.primaryText]}>{label}</Text>
       {!!detail && <Text style={[s.buttonDetail, primary && s.primaryText]}>{detail}</Text>}

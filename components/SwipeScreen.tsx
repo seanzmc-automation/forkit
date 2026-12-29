@@ -20,7 +20,9 @@ import { DineOptions } from "./DineOptions";
 import { HowItWorks, type TourStep } from "./HowItWorks";
 import { CuePressable, ModePage, ModeSwitch, useModeSlide } from "./ModeSwitch";
 import { MatchActions } from "./MatchActions";
+import { PressScale } from "./PressScale";
 import { RecipeDetails } from "./RecipeDetails";
+import { RollingNumber } from "./RollingNumber";
 import { SampleRoomNotice } from "./SampleRoomNotice";
 import { SessionPanel } from "./SessionPanel";
 import { SheetButton, SwipeSheet, sheetStyles } from "./SwipeSheet";
@@ -718,19 +720,22 @@ export function SwipeScreen({
   const tourUnavailable = busy || loadingRound || waitingForHost;
   const tourDisabled = tourUnavailable || !!outgoing || !!leaving || !!tour;
   const help = !sideBar && (
-    <Pressable
+    <PressScale
       accessibilityRole="button"
       accessibilityLabel={TOUR_LABEL}
       disabled={tourDisabled}
-      style={({ pressed }) => [s.headerIcon, helpInDeckBar && s.deckHelp, tourUnavailable && s.dim, pressed && s.pressed]}
+      style={[s.headerIcon, helpInDeckBar && s.deckHelp, tourUnavailable && s.dim]}
       onPress={startTour}
     >
       <Ionicons name="help-circle-outline" size={tablet ? 28 : 24} color={Colors.textSecondary} />
-    </Pressable>
+    </PressScale>
   );
   const guide = focused && tour && <HowItWorks key={tour.step} step={tour.step} target={target} modeTabs={modeTabs}
     cook={cook} shared={deck.shared} sideBar={sideBar} onBack={tour.step !== "swipe" && !outgoing ? backInTour : undefined} onClose={closeTutorial} />;
   const practiceCard = !tour || tour.step === "swipe";
+  const progressLead = (waitingForFriends ? "No friends here yet · " : "") +
+    (finalRound ? "Final round · " : deck.round > 1 ? "Round " + deck.round + " · " : "");
+  const progressTail = `/${cards.length} ${unit}${cards.length === 1 ? "" : unit === "dish" ? "es" : "s"}`;
   const titles = {
     recipes: "My Recipes",
     history: "Your swipes",
@@ -765,12 +770,12 @@ export function SwipeScreen({
         {/* Only the incoming page carries help, so a mode switch shows one.
             The outgoing page keeps an empty slot so its row does not reflow. */}
         {helpInDeckBar && (page === deck ? help : <View style={[s.headerIcon, s.deckHelp]} />)}
-        {(!recipes || !page.shared) && <Pressable
+        {(!recipes || !page.shared) && <PressScale
           accessibilityRole="button"
           accessibilityLabel={recipes ? "My Recipes" : mealLabel + " · " + radiusLabel}
           disabled={recipes && (busy || !!outgoing)}
           hitSlop={{ top: 4, bottom: 4 }}
-          style={({ pressed }) => [s.control, s.deckControl, tablet && s.tabletControl, helpInDeckBar && narrow && s.narrowControl, pressed && s.pressed]}
+          style={[s.control, s.deckControl, tablet && s.tabletControl, helpInDeckBar && narrow && s.narrowControl]}
           onPress={() => open(recipes ? "recipes" : page.shared ? "round" : "settings")}
         >
           <Ionicons name={recipes ? (page.shortlist ? "bookmark" : "bookmark-outline") : "options-outline"}
@@ -778,7 +783,7 @@ export function SwipeScreen({
           <Text style={s.controlText} maxFontSizeMultiplier={tablet ? 1.6 : narrow ? 1.1 : 1.25}>
             {recipes ? "My Recipes" : mealLabel + " · " + radiusLabel}
           </Text>
-        </Pressable>}
+        </PressScale>}
       </View>
     );
   }
@@ -998,11 +1003,11 @@ export function SwipeScreen({
             compact={compactGroupHeader} onSelect={selectMode} />
           <View style={s.headerEnd}>
           {helpBesideSound && help}
-          {!sideBar && <Pressable
+          {!sideBar && <PressScale
             accessibilityRole="button"
             accessibilityLabel={muted ? "Unmute sounds" : "Mute sounds"}
             disabled={!!tour}
-            style={({ pressed }) => [s.headerIcon, pressed && s.pressed]}
+            style={s.headerIcon}
             onPress={toggleSounds}
           >
             <Ionicons
@@ -1010,14 +1015,15 @@ export function SwipeScreen({
               size={tablet ? 26 : 21}
               color={Colors.textSecondary}
             />
-          </Pressable>}
+          </PressScale>}
           <CuePressable
             ref={tour?.step === "friends" ? target : undefined}
             accessibilityRole="button"
             accessibilityLabel={groupLabel}
             disabled={busy || (!!tour && tour.step !== "friends")}
             hitSlop={{ top: 4, bottom: 4 }}
-            style={({ pressed }) => [s.control, tablet && s.tabletControl, compactFriends && s.narrowControl, pressed && s.pressed]}
+            pressedScale={0.94}
+            style={[s.control, tablet && s.tabletControl, compactFriends && s.narrowControl]}
             onPress={openFriends}
           >
             <Ionicons name="people-outline" size={tablet ? 24 : 19} color={Colors.accent} />
@@ -1040,49 +1046,48 @@ export function SwipeScreen({
           )}
         </View>
         <View style={s.actions}>
-          <Pressable
+          <PressScale
             accessibilityRole="button"
             accessibilityLabel="Pass"
             disabled={!canVote || !!leaving || !!outgoing || !practiceCard}
-            style={({ pressed }) => [s.vote, tablet && s.tabletVote, !canVote && s.dim, pressed && s.pressed]}
+            style={[s.vote, tablet && s.tabletVote, !canVote && s.dim]}
             onPress={() => card.current?.swipe("pass")}
           >
             <Ionicons name="close" size={tablet ? 29 : 23} color={Colors.red} />
             <Text style={s.actionText}>Pass</Text>
-          </Pressable>
-          <Pressable
+          </PressScale>
+          <PressScale
             ref={tour?.step === "undo" ? target : undefined}
             accessibilityRole="button"
             accessibilityLabel="Undo last swipe"
             disabled={!count || loadingRound || !!leaving || !!outgoing || (!!tour && tour.step !== "undo")}
-            style={({ pressed }) => [s.undo, tablet && s.tabletUndo, (!count || loadingRound) && s.dim, pressed && s.pressed]}
+            style={[s.undo, tablet && s.tabletUndo, (!count || loadingRound) && s.dim]}
             onPress={undo}
           >
             <Ionicons name="arrow-undo" size={tablet ? 24 : 20} color={Colors.accentGold} />
-          </Pressable>
-          <Pressable
+          </PressScale>
+          <PressScale
             accessibilityRole="button"
             accessibilityLabel="Like"
             disabled={!canVote || !!leaving || !!outgoing || !practiceCard}
-            style={({ pressed }) => [s.vote, tablet && s.tabletVote, !canVote && s.dim, pressed && s.pressed]}
+            style={[s.vote, tablet && s.tabletVote, !canVote && s.dim]}
             onPress={() => card.current?.swipe("like")}
           >
             <Ionicons name="heart" size={tablet ? 26 : 21} color={Colors.green} />
             <Text style={s.actionText}>Like</Text>
-          </Pressable>
+          </PressScale>
         </View>
         {(!sideBar || deck.shared) && <View pointerEvents={tour ? "none" : "auto"} aria-hidden={!!tour} style={s.footer}>
           {deck.shared && cards.length > 0 && (
-            <Text style={s.hint}>
-              {waitingForFriends ? "No friends here yet · " : ""}
-              {finalRound ? "Final round · " : deck.round > 1 ? "Round " + deck.round + " · " : ""}
-              {count}/{cards.length} {unit}{cards.length !== 1 && (unit === "dish" ? "es" : "s")}
-            </Text>
+            <View accessible accessibilityLabel={progressLead + count + progressTail} style={s.progress}>
+              <RollingNumber before={progressLead} value={count} after={progressTail} style={s.hint} />
+            </View>
           )}
           {!sideBar && (likes.length ? (
-            <Pressable accessibilityRole="button" style={s.quiet} onPress={() => open("likes")}>
-              <Text style={s.link} maxFontSizeMultiplier={1.6}>Your likes ({likes.length})</Text>
-            </Pressable>
+            <PressScale accessibilityRole="button" accessibilityLabel={`Your likes (${likes.length})`}
+              style={s.quiet} onPress={() => open("likes")}>
+              <RollingNumber before="Your likes (" value={likes.length} after=")" style={s.link} maxFontSizeMultiplier={1.6} />
+            </PressScale>
           ) : (
             !deck.shared && !resumeDine && <Text style={s.hint}>{cook ? "Swipe left to pass, right to like." : "Like a dish. Match on the restaurant."}</Text>
           ))}
@@ -1278,6 +1283,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 4,
     gap: 5,
   },
+  progress: { flexShrink: 1 },
   stack: { flex: 1, position: "relative", minHeight: 0 },
   toast: {
     // Mid-photo, clear of the View recipe button and the dish pager.
@@ -1301,7 +1307,6 @@ const s = StyleSheet.create({
   title: { color: Colors.text, fontSize: 20, fontFamily: "Poppins_700Bold", textAlign: "center" },
   status: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   actions: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginTop: 4 },
-  pressed: { transform: [{ scale: 0.94 }] },
   vote: {
     flex: 1,
     maxWidth: 162,

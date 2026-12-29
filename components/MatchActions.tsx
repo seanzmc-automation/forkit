@@ -4,7 +4,6 @@ import {
   Alert,
   Linking,
   Platform,
-  Pressable,
   StyleSheet,
   View,
   useWindowDimensions,
@@ -13,6 +12,7 @@ import { Text } from "@/components/Reading";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import Colors from "@/constants/colors";
+import { PressScale } from "./PressScale";
 import type { Dish } from "@/lib/food-data";
 import { safeGoogleMapsUrl, safeTelUrl, safeWebUrl } from "@/shared/safe-url";
 
@@ -113,20 +113,20 @@ function Action({
   // Two columns would split words like "Directions" at large text sizes.
   const { fontScale } = useWindowDimensions();
   return (
-    <Pressable
+    <PressScale
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [
+      pressedScale={0.96}
+      style={[
         styles.action,
         fontScale > 1.4 && styles.actionWide,
         primary && styles.actionPrimary,
-        { opacity: pressed ? 0.8 : 1 },
       ]}
     >
       <Ionicons name={icon} size={18} color={primary ? Colors.onAccent : Colors.accent} />
       <Text style={[styles.actionText, primary && styles.actionTextPrimary]}>{label}</Text>
-    </Pressable>
+    </PressScale>
   );
 }
 

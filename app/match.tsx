@@ -27,12 +27,14 @@ import Animated, {
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useDishImage } from "@/components/DishImage";
 import Colors from "@/constants/colors";
+import { EASE_OUT } from "@/constants/motion";
 import { LinearGradient } from "expo-linear-gradient";
 import type { Dish, Meal } from "@/lib/food-data";
 import { PlacesAttribution } from "@/components/PlacesAttribution";
 import { SuggestedDishLabel } from "@/components/SuggestedDishLabel";
 import { GroundedSource } from "@/components/GroundedSource";
 import { MatchActions } from "@/components/MatchActions";
+import { PressScale } from "@/components/PressScale";
 import { RecipeDetails } from "@/components/RecipeDetails";
 import { RecipeSafety } from "@/components/RecipeSafety";
 import { clearRoomIdentity } from "@/lib/member-id";
@@ -47,6 +49,9 @@ import { useReviewPrompt } from "@/lib/store-review";
 import { getApiUrl } from "@/lib/query-client";
 import { forgetTabRoom, setTabRoomCode } from "@/lib/tab-storage";
 import { normalizeRoomCode } from "@/shared/room-code";
+
+// Each block rises into place just after the one above it.
+const rise = (delay: number) => FadeInDown.delay(delay).duration(480).easing(EASE_OUT);
 
 const MEAL_DECIDED: Record<Meal, string> = {
   breakfast: "Breakfast is decided!",
@@ -125,7 +130,7 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const recipeY = useRef(0);
 
-  const heroScale = useSharedValue(0.5);
+  const heroScale = useSharedValue(0.72);
   const heroOpacity = useSharedValue(0);
   const pulseScale = useSharedValue(1);
 
@@ -140,12 +145,12 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
 
   useEffect(() => {
     if (Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    heroScale.set(withDelay(200, withSpring(1, { damping: 10, stiffness: 120 })));
-    heroOpacity.set(withDelay(200, withTiming(1, { duration: 400 })));
-    // Four beats (about 7 s with the delay), then the photo settles at rest.
-    pulseScale.set(withDelay(600, withRepeat(
+    heroScale.set(withDelay(160, withSpring(1, { mass: 1, stiffness: 190, damping: 17 })));
+    heroOpacity.set(withDelay(160, withTiming(1, { duration: 220, easing: EASE_OUT })));
+    // Once the photo has landed, four beats (about 7 s), then the photo settles at rest.
+    pulseScale.set(withDelay(900, withRepeat(
       withSequence(
-        withTiming(1.05, { duration: 800 }),
+        withTiming(1.03, { duration: 800 }),
         withTiming(1, { duration: 800 })
       ),
       4
@@ -167,7 +172,7 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {dish && <Animated.View entering={FadeInDown.delay(100)} style={styles.matchHeader}>
+        {dish && <Animated.View entering={rise(60)} style={styles.matchHeader}>
           <View style={styles.matchBadge}>
             <Ionicons name="flame" size={16} color={Colors.accent} />
             <Text maxFontSizeMultiplier={1.8} style={styles.matchBadgeText}>{"IT'S A MATCH"}</Text>
@@ -215,7 +220,7 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
                 </View>
               </Animated.View>
             </Animated.View>
-            <Animated.View entering={FadeInDown.delay(400)} style={[styles.dishInfo, columns && styles.tabletInfo]}>
+            <Animated.View entering={rise(260)} style={[styles.dishInfo, columns && styles.tabletInfo]}>
               {dish.mode === "cook-in" ? (
                 <>
                   <Text maxFontSizeMultiplier={2.25} style={styles.dishName}>{dish.name}</Text>
@@ -291,7 +296,7 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
 
         {dish && (
           <Animated.View
-            entering={FadeInDown.delay(500)}
+            entering={rise(340)}
             onLayout={(e) => {
               recipeY.current = e.nativeEvent.layout.y;
             }}
@@ -317,7 +322,7 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
           }} />}
 
         {swipes.length > 0 && (
-          <Animated.View entering={FadeInDown.delay(550)}>
+          <Animated.View entering={rise(400)}>
             <SwipeReview swipes={swipes} heading="Your swipes" />
           </Animated.View>
         )}
@@ -332,18 +337,16 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
           </Animated.View>
         )}
 
-        <Animated.View entering={FadeInDown.delay(600)} style={styles.actions}>
-          <Pressable
+        <Animated.View entering={rise(460)} style={styles.actions}>
+          <PressScale
             accessibilityRole="button"
             accessibilityLabel="Back to Home"
             onPress={() => {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
               router.dismissTo("/");
             }}
-            style={({ pressed }) => [
-              styles.primaryBtn,
-              { opacity: pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.97 : 1 }] },
-            ]}
+            pressedScale={0.97}
+            style={styles.primaryBtn}
           >
             <LinearGradient
               colors={[Colors.accent, Colors.accentDeep]}
@@ -354,7 +357,7 @@ function ResultScreen({ result }: { result: ReturnType<typeof resultFor> }) {
               <Ionicons name="home" size={20} color={Colors.onAccent} />
               <Text style={styles.primaryBtnText}>Back to Home</Text>
             </LinearGradient>
-          </Pressable>
+          </PressScale>
 
           {Platform.OS === "web" && (
             <Pressable accessibilityRole="link" accessibilityLabel="Get ForkIt"
