@@ -17,6 +17,20 @@
   --pass: #FF5F55;
   --font: Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --ease-out: cubic-bezier(.2, .8, .2, 1);
+  /* The app's curves (constants/motion.ts). The springs are sampled from its
+     stiffness and damping, with a close bezier for browsers without linear(). */
+  --roll: .42s cubic-bezier(.3, .2, .1, 1);
+  --sheet-open: .36s cubic-bezier(.32, .72, 0, 1);
+  --sheet-close: .2s cubic-bezier(.4, 0, 1, 1);
+  --press-in: .12s cubic-bezier(.2, .8, .4, 1);
+  --press-out: .42s cubic-bezier(.34, 1.56, .64, 1);
+  --land: .6s cubic-bezier(.34, 1.4, .64, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --press-out: .42s linear(0, .079, .263, .486, .702, .882, 1.012, 1.093, 1.13, 1.134, 1.117, 1.09, 1.059, 1.031, 1.009, .994, .985, .982, .982, .985, 1);
+    --land: .6s linear(0, .072, .237, .437, .632, .797, .923, 1.009, 1.06, 1.082, 1.085, 1.075, 1.059, 1.042, 1.026, 1.013, 1.004, .997, .994, .993, 1);
+  }
 }
 * { box-sizing: border-box }
 html { scroll-behavior: smooth; scroll-padding-top: 5rem }
@@ -29,6 +43,11 @@ button { cursor: pointer; font: inherit; color: inherit }
 img { display: block; max-width: 100% }
 button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 3px solid var(--orange); outline-offset: 4px }
 button:disabled { opacity: .4; cursor: default }
+/* Buttons give under the finger and spring back. Scale is its own property, so
+   it adds to a hover lift. Wide buttons need less, as their edges move further. */
+button, .nav-cta, .store-badge, .coffee { --pressed: .94; transition: scale var(--press-out), translate .2s var(--ease-out) }
+.restart, .matched-recipe, .store-badge, .coffee, .logo-play, #join-dialog .nav-cta { --pressed: .97 }
+:is(button, .nav-cta, .store-badge, .coffee).pressed { scale: var(--pressed); transition: scale var(--press-in), translate .2s var(--ease-out) }
 [hidden], .symbols, :root:not(.interactive) .requires-js { display: none !important }
 .sr-only, .skip:not(:focus) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 .skip:focus { position: absolute; z-index: 20; top: 1rem; left: 1rem; background: var(--orange); color: var(--on-orange); padding: .7rem 1rem; border-radius: .5rem }
@@ -45,8 +64,8 @@ nav { display: flex; gap: 1.9rem }
 nav a { font-size: .9rem; font-weight: 600; color: var(--soft); text-decoration: none }
 nav a:hover { color: var(--text) }
 .nav-actions { display: flex; gap: .75rem }
-.nav-cta { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; font-size: .88rem; font-weight: 600; text-decoration: none; background: var(--orange); color: var(--on-orange); border: 0; border-radius: 2rem; padding: .55rem 1.15rem; transition: transform .2s var(--ease-out) }
-.nav-cta:hover { transform: translateY(-1px) }
+.nav-cta { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; font-size: .88rem; font-weight: 600; text-decoration: none; background: var(--orange); color: var(--on-orange); border: 0; border-radius: 2rem; padding: .55rem 1.15rem }
+.nav-cta:hover { translate: 0 -1px }
 .nav-join { color: var(--text); background: transparent; box-shadow: inset 0 0 0 1px #ffffff50 }
 .nav-join:hover { box-shadow: inset 0 0 0 1px var(--orange) }
 
@@ -118,8 +137,7 @@ h1 span:first-child { color: color-mix(in srgb, var(--orange) clamp(0%, (var(--p
 .shade { background: linear-gradient(180deg, #0000004d, transparent 28%, transparent 40%, #000000b3 70%, #000000f0 100%) }
 .card-header, .card-info { position: absolute; left: 6%; right: 6% }
 .card-header { top: 5%; display: flex; align-items: center; justify-content: space-between; font-size: .7rem; font-weight: 600 }
-.card-tag, .counter { background: #000000a6; border-radius: 2rem; padding: .3rem .7rem }
-.counter { font-variant-numeric: tabular-nums }
+.card-tag { background: #000000a6; border-radius: 2rem; padding: .3rem .7rem }
 .card-info { bottom: 6% }
 .dish-meta, .result-label { font-size: .78rem; font-weight: 600; color: #FFB48F }
 .dish-name, .result h2 { font-size: clamp(1.6rem, 2.4vw, 2.4rem); font-weight: 700; line-height: 1.04; letter-spacing: -.035em; margin: .3rem 0 .4rem }
@@ -132,7 +150,13 @@ h1 span:first-child { color: color-mix(in srgb, var(--orange) clamp(0%, (var(--p
 .like .icon { color: var(--like); fill: currentColor }
 .undo { color: #FFC46B; flex: 0 0 auto }
 .vote:hover:enabled, .icon-button:hover:enabled { background: #262626 }
-.demo-note { margin-top: 1.4rem; text-align: center; font-size: .78rem; line-height: 1.45; color: var(--soft) }
+/* One digit shows at a time. It clips above and below only, since a wide digit can
+   roll out of a narrow 1. The line is a whole pixel tall so digits rest level. */
+.tally { margin-top: .9rem; text-align: center; font-size: .82rem; line-height: 1.25rem; color: var(--soft) }
+.roll { position: relative; display: inline-block; clip-path: inset(0 -.4em) }
+.roll-size { opacity: 0 }
+.roll-wheel { position: absolute; top: 0; left: -.4em; right: -.4em; white-space: pre; transform: translateY(calc(var(--digit, 0) * -1.25rem)); transition: transform var(--roll) }
+.demo-note { margin-top: .5rem; text-align: center; font-size: .78rem; line-height: 1.45; color: var(--soft) }
 .drag-hint { position: absolute; top: 4%; right: -4%; padding: .35rem .8rem; border-radius: 2rem; background: var(--text); color: var(--ink); font-size: .8rem; font-weight: 700; transform: rotate(8deg); pointer-events: none; animation: nudge 2.4s 3s ease-in-out infinite }
 @keyframes nudge { 0%, 70%, 100% { transform: rotate(8deg) } 80% { transform: rotate(8deg) translateX(.4rem) } 90% { transform: rotate(8deg) translateX(-.2rem) } }
 .result { overflow: hidden; background: var(--plate); display: grid; align-items: end; color: white }
@@ -143,6 +167,20 @@ h1 span:first-child { color: color-mix(in srgb, var(--orange) clamp(0%, (var(--p
 .matched-recipe { border: 1px solid #ffffff4d; color: var(--text); background: transparent; border-radius: 2rem; padding: .55rem .95rem; margin: 1rem .4rem 0 0; font-size: .86rem; font-weight: 600 }
 .card-recipe { background: #000000a6; border: 0; border-radius: 2rem; padding: .35rem .75rem; font-weight: 600; font-size: .72rem; min-height: 2rem; margin-right: auto }
 .interactive .card-header:has(.card-recipe:not([hidden])) .card-tag { display: none }
+/* On a match the photo springs into place, then each block rises after the one
+   above it. The delays let the liked card clear first. */
+@media (prefers-reduced-motion: no-preference) {
+  .entering .result-art { border-radius: inherit; animation: land-in .22s .2s var(--ease-out) backwards, land var(--land) .2s backwards, pulse .8s 1.05s ease-in-out 8 alternate }
+  .entering .result-copy > * { animation: rise .48s var(--rise) var(--ease-out) backwards }
+  .entering .result-label { display: inline-block; --rise: .2s }
+  .entering h2 { --rise: .3s }
+  .entering p { --rise: .38s }
+  .entering button { --rise: .46s }
+}
+@keyframes land-in { from { opacity: 0 } }
+@keyframes land { from { scale: .72 } }
+@keyframes pulse { to { scale: 1.03 } }
+@keyframes rise { from { opacity: 0; transform: translateY(25px) } }
 .confetti { position: absolute; z-index: 2; overflow: hidden; inset: -1rem; pointer-events: none }
 .confetti i { position: absolute; bottom: 2rem; width: .42rem; height: .75rem; border-radius: 1px }
 
@@ -216,11 +254,20 @@ footer { color: #8C8C8C; font-size: .84rem; border-top: 1px solid #ffffff14 }
 .social .icon { width: 1.35rem; height: 1.35rem; fill: currentColor; stroke: none }
 footer a { text-decoration: none }
 .foot-links a:hover { color: var(--text) }
-.coffee { display: inline-flex; align-items: center; gap: .5rem; min-height: 3rem; padding: 0 1.25rem; border-radius: .75rem; background: var(--orange); color: var(--on-orange); font-size: .94rem; font-weight: 600; transition: transform .2s var(--ease-out) }
-.coffee:hover { transform: translateY(-1px) }
+.coffee { display: inline-flex; align-items: center; gap: .5rem; min-height: 3rem; padding: 0 1.25rem; border-radius: .75rem; background: var(--orange); color: var(--on-orange); font-size: .94rem; font-weight: 600 }
+.coffee:hover { translate: 0 -1px }
 
 dialog { border: 0; padding: .7rem; border-radius: 1.25rem; background: var(--plate); color: var(--text); max-width: min(94vw, 27rem); max-height: 95dvh; box-shadow: 0 0 0 1px #ffffff26 }
 dialog::backdrop { background: #000000e0 }
+@media (prefers-reduced-motion: no-preference) {
+  dialog, dialog::backdrop { opacity: 0; transition: opacity var(--sheet-close), translate var(--sheet-close), display .2s allow-discrete, overlay .2s allow-discrete }
+  dialog { translate: 0 3rem }
+  dialog[open], dialog[open]::backdrop { opacity: 1; translate: none; transition: opacity var(--sheet-open), translate var(--sheet-open), display .36s allow-discrete, overlay .36s allow-discrete }
+  @starting-style {
+    dialog[open], dialog[open]::backdrop { opacity: 0 }
+    dialog[open] { translate: 0 3rem }
+  }
+}
 .modal-bar { display: flex; justify-content: space-between; align-items: center; padding: 0 .15rem .5rem }
 dialog video { display: block; margin: auto; max-height: 68dvh; max-width: 100%; border-radius: .6rem; width: auto; height: auto; aspect-ratio: 720 / 1566; background: var(--ink) }
 dialog p { font-size: .82rem; color: var(--soft); padding: .65rem .3rem .1rem }

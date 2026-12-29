@@ -12,8 +12,8 @@
   <meta name="apple-itunes-app" content="app-id=6819387031">
   <link rel="icon" href="/assets/images/favicon.png">
   <link rel="preload" href="/home-media/poppins-extrabold.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="/home-media/home.css?v=11">
-  <script defer src="/home-media/home.js?v=9"></script>
+  <link rel="stylesheet" href="/home-media/home.css?v=12">
+  <script defer src="/home-media/home.js?v=10"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -72,7 +72,7 @@
               <article class="dish-card" id="dish" aria-label="Dish card">
                 <img class="dish-photo" src="/home-media/r7.webp" width="760" height="510" alt="" fetchpriority="high" draggable="false">
                 <div class="shade"></div>
-                <div class="card-header"><span class="card-tag">Cook In</span><button class="card-recipe requires-js" type="button">View recipe</button><span class="counter">01 / 03</span></div>
+                <div class="card-header"><span class="card-tag">Cook In</span><button class="card-recipe requires-js" type="button">View recipe</button></div>
                 <span class="stamp" aria-hidden="true"></span>
                 <div class="card-info"><span class="dish-meta">Italian, 30 min</span><h2 class="dish-name">Homemade Margherita Pizza</h2><p class="dish-detail">Hand-stretched dough, San Marzano sauce, fresh mozzarella, basil, olive oil</p></div>
               </article>
@@ -84,6 +84,7 @@
               <button type="button" class="undo icon-button" title="Undo last vote" aria-label="Undo last vote" disabled><svg class="icon"><use href="#i-undo"/></svg></button>
               <button type="button" class="vote like" data-vote="like"><svg class="icon"><use href="#i-heart"/></svg>Like</button>
             </div>
+            <p class="tally requires-js" aria-hidden="true"><span class="roll"><span class="roll-size"></span><span class="roll-wheel"></span></span><span class="tally-total"></span></p>
             <p class="demo-note">Try a sample round with Alex. Drag a card, tap a button or use the arrow keys.</p>
           </div>
           <span class="drag-hint requires-js" aria-hidden="true">Go on, swipe it</span>
