@@ -9,23 +9,31 @@ import { placedDigits, turnTo } from "@/lib/digit-wheel";
 const WHEEL = "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n0";
 const ROWS = 11;
 
-type Props = Pick<TextProps, "style" | "maxFontSizeMultiplier"> & { value: number };
+type TextStyleProps = Pick<TextProps, "style" | "maxFontSizeMultiplier">;
 
 // A counter whose digits roll up or down to the new value, after NumberFlow.
-// Screen readers skip the wheels, so label the row or button around it.
-export function RollingNumber({ value, ...text }: Props) {
+// Pass the words on the same line as before and after, so they share the
+// digits' baseline. Screen readers skip all of it, so label the row or button.
+export function RollingNumber({ value, before, after, style, maxFontSizeMultiplier }: TextStyleProps & {
+  value: number;
+  before?: string;
+  after?: string;
+}) {
   const [shown, setShown] = useState({ value, up: true });
   if (shown.value !== value) setShown({ value, up: value > shown.value });
+  const text = { style: [style, s.text], maxFontSizeMultiplier };
   return (
     <View style={s.row} aria-hidden importantForAccessibility="no-hide-descendants">
+      {!!before && <Text {...text}>{before}</Text>}
       {placedDigits(value).map(({ place, digit }) => (
         <Digit key={place} digit={digit} up={shown.up} {...text} />
       ))}
+      {!!after && <Text {...text}>{after}</Text>}
     </View>
   );
 }
 
-function Digit({ digit, up, style, maxFontSizeMultiplier }: Omit<Props, "value"> & { digit: number; up: boolean }) {
+function Digit({ digit, up, ...text }: TextStyleProps & { digit: number; up: boolean }) {
   const target = useRef(digit);
   const position = useSharedValue(digit);
   useEffect(() => {
@@ -39,24 +47,25 @@ function Digit({ digit, up, style, maxFontSizeMultiplier }: Omit<Props, "value">
   const wheel = useAnimatedStyle(() => ({
     transform: [{ translateY: `${-(((position.get() % 10) + 10) % 10) / ROWS * 100}%` }],
   }));
-  const text = { style: [style, s.digit], maxFontSizeMultiplier };
   return (
     <View style={s.slot}>
       {/* Holds the digit's own size for the wheel behind it. */}
       <Text {...text} style={[text.style, s.hidden]}>{digit}</Text>
       <Animated.View style={[s.wheel, wheel]}>
-        <Text {...text}>{WHEEL}</Text>
+        <Text {...text} style={[text.style, s.digit]}>{WHEEL}</Text>
       </Animated.View>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  row: { flexDirection: "row" },
+  row: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", flexShrink: 1 },
   // Clips above and below only: a wide digit can roll out of a narrow 1.
   slot: { overflow: "hidden", paddingHorizontal: 6, marginHorizontal: -6 },
   wheel: { position: "absolute", top: 0, left: 0, right: 0 },
   hidden: { opacity: 0 },
-  // Android's extra font padding would make the first and last rows taller.
-  digit: { textAlign: "center", includeFontPadding: false },
+  // Android pads the top and bottom of a text box. That would make the wheel's
+  // end rows taller and set the words beside it on a different line.
+  text: { includeFontPadding: false },
+  digit: { textAlign: "center" },
 });

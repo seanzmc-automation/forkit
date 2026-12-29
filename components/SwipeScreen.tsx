@@ -1080,17 +1080,13 @@ export function SwipeScreen({
         {(!sideBar || deck.shared) && <View pointerEvents={tour ? "none" : "auto"} aria-hidden={!!tour} style={s.footer}>
           {deck.shared && cards.length > 0 && (
             <View accessible accessibilityLabel={progressLead + count + progressTail} style={s.progress}>
-              {!!progressLead && <Text style={s.hint}>{progressLead}</Text>}
-              <RollingNumber value={count} style={s.hint} />
-              <Text style={s.hint}>{progressTail}</Text>
+              <RollingNumber before={progressLead} value={count} after={progressTail} style={s.hint} />
             </View>
           )}
           {!sideBar && (likes.length ? (
             <PressScale accessibilityRole="button" accessibilityLabel={`Your likes (${likes.length})`}
-              style={[s.quiet, s.likes]} onPress={() => open("likes")}>
-              <Text style={s.link} maxFontSizeMultiplier={1.6}>Your likes (</Text>
-              <RollingNumber value={likes.length} style={s.link} maxFontSizeMultiplier={1.6} />
-              <Text style={s.link} maxFontSizeMultiplier={1.6}>)</Text>
+              style={s.quiet} onPress={() => open("likes")}>
+              <RollingNumber before="Your likes (" value={likes.length} after=")" style={s.link} maxFontSizeMultiplier={1.6} />
             </PressScale>
           ) : (
             !deck.shared && !resumeDine && <Text style={s.hint}>{cook ? "Swipe left to pass, right to like." : "Like a dish. Match on the restaurant."}</Text>
@@ -1287,8 +1283,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 4,
     gap: 5,
   },
-  likes: { gap: 0 },
-  progress: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", flexShrink: 1 },
+  progress: { flexShrink: 1 },
   stack: { flex: 1, position: "relative", minHeight: 0 },
   toast: {
     // Mid-photo, clear of the View recipe button and the dish pager.

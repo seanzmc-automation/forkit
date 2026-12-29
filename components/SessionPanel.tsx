@@ -195,10 +195,7 @@ export function SessionPanel({
               return (
                 <View key={m.id} accessible accessibilityLabel={`${name}, ${swiped} of ${total}`} style={styles.member}>
                   <Text numberOfLines={2} style={[s.secondary, styles.memberName]}>{name}</Text>
-                  <View style={styles.swiped}>
-                    <RollingNumber value={swiped} style={s.secondary} />
-                    <Text style={s.secondary}>/{total}</Text>
-                  </View>
+                  <RollingNumber value={swiped} after={"/" + total} style={s.secondary} />
                 </View>
               );
             })}
@@ -268,7 +265,6 @@ const styles = StyleSheet.create({
   rerollDim: { opacity: 0.5 },
   member: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   memberName: { flex: 1 },
-  swiped: { flexDirection: "row" },
   links: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-around", gap: 8 },
   link: { minHeight: 44, justifyContent: "center" },
 });
