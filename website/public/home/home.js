@@ -28,6 +28,14 @@
   let drag = null;
   let slide = 0;
   let frame = 0;
+  // The vote count rolls to its new digit. A deck is short, so one digit is enough.
+  const tally = $(".tally");
+  $(".roll-wheel", tally).textContent = [...Array(10).keys()].join("\n");
+  function showTally(count, total) {
+    $(".roll-size", tally).textContent = count;
+    $(".roll-wheel", tally).style.setProperty("--digit", count);
+    $(".tally-total", tally).textContent = "/" + total + (mode === "cook-in" ? " recipes" : " dishes");
+  }
   const photo = dish => "/home-media/" + dish.id + ".webp";
   const modeLabel = () => mode === "cook-in" ? "Cook In" : "Dine Out";
 
@@ -62,7 +70,7 @@
     }
   }
 
-  function createCard(dish, index, dishes) {
+  function createCard(dish, index) {
     const view = template.cloneNode(true);
     view.removeAttribute("id");
     view.tabIndex = 0;
@@ -73,7 +81,6 @@
     $(".dish-name", view).textContent = dish.name;
     $(".dish-meta", view).textContent = dish.cookTime ? dish.cuisine + " · " + dish.cookTime : dish.restaurant + " · Sample place";
     $(".dish-detail", view).textContent = dish.description;
-    $(".counter", view).textContent = [index + 1, dishes.length].map(n => String(n).padStart(2, "0")).join(" / ");
     $(".card-tag", view).textContent = modeLabel();
     const recipeButton = $(".card-recipe", view);
     recipeButton.hidden = !dish.recipe;
@@ -126,7 +133,9 @@
     undo.disabled = !votes.length;
     all("[data-mode]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.mode === mode)));
     all("[data-vote]").forEach(button => { button.disabled = ended; });
+    showTally(votes.length, cards.length);
     result.hidden = !ended;
+    if (!ended) result.classList.remove("entering");
     result.inert = !ended;
     if (ended) {
       setResult(last?.dish, match);
@@ -167,6 +176,7 @@
       const endX = sign * (Math.max(width, sign * startX) + width * .35);
       if (isMatch || votes.length + 1 === cards.length) {
         setResult(dish, isMatch);
+        result.classList.toggle("entering", isMatch);
         result.hidden = false;
       }
       deck.classList.add("advancing");
@@ -192,6 +202,8 @@
   function switchMode(next) {
     if (busy || drag || mode === next) return;
     cancelAnimationFrame(frame);
+    // Coming back to a match shows it settled instead of playing it again.
+    result.classList.remove("entering");
     mode = next;
     const from = slide;
     const to = mode === "cook-in" ? 0 : 1;
@@ -283,6 +295,14 @@
       if (visible.length) showBeat(visible[0].target);
     }, { rootMargin: "-45% 0px -45% 0px" });
     beats.forEach(beat => beatObserver.observe(beat));
+  }
+
+  // Buttons give while held. Touch browsers apply :active late or not at all.
+  document.addEventListener("pointerdown", event => {
+    event.target.closest("button:enabled, .nav-cta, .store-badge, .coffee")?.classList.add("pressed");
+  });
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, () => all(".pressed").forEach(button => button.classList.remove("pressed")));
   }
 
   const dialog = $("#preview");
