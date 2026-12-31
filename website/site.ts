@@ -10,7 +10,7 @@ import { ingredientText, RECIPE_DETAILS } from "../lib/recipes";
 import { escapeHtml, type PublicOrigin } from "../server/origin";
 
 // Bump this when the privacy policy text changes.
-const PRIVACY_LAST_UPDATED = "22 December 2026";
+const PRIVACY_LAST_UPDATED = "31 December 2026";
 const PRIVACY_CONTACT_EMAIL =
   process.env.PRIVACY_CONTACT_EMAIL || "support.forkit@seanzmc.com";
 const APP_STORE_URL = process.env.APP_STORE_URL ||
@@ -29,6 +29,30 @@ export function getAppName(): string {
   } catch {
     return "App Landing Page";
   }
+}
+
+/** The label in a tagged link (`/get?from=instagram-bio`), or "" without one. */
+export function linkLabel(value: unknown): string {
+  if (typeof value !== "string") return "";
+  // Apple allows 30 characters in a campaign name.
+  return value.slice(0, 80).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-/, "").slice(0, 30).replace(/-$/, "");
+}
+
+/** Adds the label to a store link, so the store reports installs under it. */
+export function labeledStoreLink(store: string, label: string, appleProvider = ""): string {
+  if (!label) return store;
+  const url = new URL(store);
+  if (url.hostname === "apps.apple.com" && /^\d+$/.test(appleProvider)) {
+    url.searchParams.set("pt", appleProvider);
+    url.searchParams.set("ct", label);
+    url.searchParams.set("mt", "8");
+    return url.href;
+  }
+  if (url.hostname === "play.google.com") {
+    url.searchParams.set("referrer", `utm_source=${label}`);
+    return url.href;
+  }
+  return store;
 }
 
 function storeButtons(): string {
@@ -86,14 +110,18 @@ export function registerWebsite(app: express.Application, publicOrigin: PublicOr
 
   // One link for social bios and ads: iPhones and iPads go to the App Store,
   // Android phones to Google Play (or the closed-test signup until the Play
-  // listing is public), and everything else to the home page with both.
+  // listing is public), and everything else to the home page with both. Add
+  // ?from=label to tell the places you post it apart in each store's reports.
   app.get(["/get", "/download"], (req: Request, res: Response) => {
     const ua = req.header("user-agent") || "";
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("Vary", "User-Agent");
-    if (/iPhone|iPad|iPod/i.test(ua)) return res.redirect(302, APP_STORE_URL);
+    const label = linkLabel(req.query.from);
+    if (/iPhone|iPad|iPod/i.test(ua)) {
+      return res.redirect(302, labeledStoreLink(APP_STORE_URL, label, process.env.APP_STORE_PROVIDER_TOKEN?.trim()));
+    }
     if (/Android/i.test(ua)) {
-      return res.redirect(302, PLAY_STORE_URL || ANDROID_SIGNUP_URL);
+      return res.redirect(302, labeledStoreLink(PLAY_STORE_URL || ANDROID_SIGNUP_URL, label));
     }
     res.redirect(302, "/");
   });

@@ -52,6 +52,7 @@ import {
   websiteRedirect,
 } from "../server/origin";
 import { attachWebSocket } from "../server/ws";
+import { labeledStoreLink, linkLabel } from "../website/site";
 import { dealNextRound, dealSuggestions, sanitizePlaceAttributions, suggestedDishesFor } from "../server/places";
 import { alsoServes, CUISINE_DISHES } from "../server/cuisine-dishes";
 import { examplePhotoFor } from "../server/dish-photos";
@@ -81,6 +82,32 @@ import {
 import { isPresetAlias, pickUnusedAlias, PRESET_ALIASES } from "../shared/aliases";
 // Loaded here because a new file in package.json's test:unit changes the native fingerprint.
 import "./test-recipe-review";
+
+describe("tagged Get ForkIt links", () => {
+  const apple = "https://apps.apple.com/us/app/forkit-swipe-to-decide/id6819387031";
+  const play = "https://play.google.com/store/apps/details?id=com.example";
+
+  it("turns any label into one the stores accept", () => {
+    assert.equal(linkLabel("Instagram bio!"), "instagram-bio");
+    assert.equal(linkLabel("a&ct=evil"), "a-ct-evil");
+    assert.equal(linkLabel(`${"a".repeat(29)} later`), "a".repeat(29));
+    for (const empty of [undefined, "", "🍕", ["a", "b"], { a: "b" }]) assert.equal(linkLabel(empty), "");
+  });
+
+  it("passes the label to each store", () => {
+    assert.equal(labeledStoreLink(apple, "tiktok", "123"), `${apple}?pt=123&ct=tiktok&mt=8`);
+    assert.equal(new URL(labeledStoreLink(play, "tiktok")).searchParams.get("referrer"), "utm_source=tiktok");
+    assert.equal(new URL(labeledStoreLink(play, "tiktok")).searchParams.get("id"), "com.example");
+  });
+
+  it("leaves the link alone without a label, an Apple number or a store", () => {
+    const form = "https://docs.google.com/forms/d/e/x/viewform";
+    assert.equal(labeledStoreLink(apple, "", "123"), apple);
+    assert.equal(labeledStoreLink(apple, "tiktok"), apple);
+    assert.equal(labeledStoreLink(apple, "tiktok", "pt=123"), apple);
+    assert.equal(labeledStoreLink(form, "tiktok"), form);
+  });
+});
 
 describe("resolvePublicOrigin and template escaping", () => {
   it("uses validated PUBLIC_BASE_URL and strips trailing slashes", () => {
